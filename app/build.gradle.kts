@@ -8,6 +8,32 @@ plugins {
   alias(libs.plugins.google.services)
 }
 
+// Backend base URL resolution, first non-blank value wins:
+//   1. BACKEND_BASE_URL environment variable (CI, release builds)
+//   2. backend.baseUrl in local.properties (per-machine override, not committed)
+//   3. BACKEND_BASE_URL in .env, then .env.example (shared project config)
+// An empty value keeps the app on its on-device pipeline, so the repo builds and runs out of the
+// box without any secret being committed. BACKEND_BASE_URL is also added to the secrets plugin
+// ignoreList below, because that plugin emits an invalid BuildConfig literal for empty values.
+fun readConfigValue(fileName: String, key: String): String? {
+  val file = rootProject.file(fileName)
+  if (!file.exists()) return null
+  return file.readLines()
+    .map { it.trim() }
+    .filterNot { it.startsWith("#") || !it.contains('=') }
+    .lastOrNull { it.substringBefore('=').trim() == key }
+    ?.substringAfter('=')
+    ?.trim()
+    ?.trim('"', '\'')
+    ?.takeIf { it.isNotEmpty() }
+}
+
+fun resolveBackendBaseUrl(): String =
+  System.getenv("BACKEND_BASE_URL").orEmpty().trim()
+    .ifEmpty { readConfigValue("local.properties", "backend.baseUrl").orEmpty() }
+    .ifEmpty { readConfigValue(".env", "BACKEND_BASE_URL").orEmpty() }
+    .ifEmpty { readConfigValue(".env.example", "BACKEND_BASE_URL").orEmpty() }
+
 android {
   namespace = "com.example"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
@@ -20,6 +46,8 @@ android {
     versionName = "1.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+    buildConfigField("String", "BACKEND_URL", "\"${resolveBackendBaseUrl()}\"")
   }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,
@@ -86,6 +114,8 @@ secrets {
   propertiesFileName = ".env"
   defaultPropertiesFileName = ".env.example"
   ignoreList.add("FIREBASE_APPCHECK_DEBUG_TOKEN")
+  // Read through resolveBackendBaseUrl() instead, which tolerates empty values.
+  ignoreList.add("BACKEND_BASE_URL")
 }
 
 googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }

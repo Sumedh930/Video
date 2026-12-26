@@ -20,12 +20,17 @@ class VideoRepository(
         .writeTimeout(30, TimeUnit.SECONDS)
         .build()
 
-    private val api: BideoApi = Retrofit.Builder()
-        .baseUrl(BACKEND_URL.trimEnd('/') + "/")
-        .client(okHttpClient)
-        .addConverterFactory(MoshiConverterFactory.create(moshi))
-        .build()
-        .create(BideoApi::class.java)
+    // Built lazily: BACKEND_URL is empty in on-device-only builds, and Retrofit rejects an empty
+    // base URL. Callers already translate the resulting error into POLITE_ERROR_MESSAGE.
+    private val api: BideoApi by lazy {
+        require(BACKEND_URL.isNotBlank()) { "BACKEND_BASE_URL is not set for this build." }
+        Retrofit.Builder()
+            .baseUrl(BACKEND_URL.trimEnd('/') + "/")
+            .client(okHttpClient)
+            .addConverterFactory(MoshiConverterFactory.create(moshi))
+            .build()
+            .create(BideoApi::class.java)
+    }
 
     suspend fun startGeneration(
         deviceId: String,

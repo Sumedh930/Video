@@ -1,5 +1,6 @@
 package com.example.data
 
+import com.example.BuildConfig
 import com.squareup.moshi.Json
 import com.squareup.moshi.JsonClass
 import retrofit2.Response
@@ -9,8 +10,9 @@ import retrofit2.http.Header
 import retrofit2.http.POST
 import retrofit2.http.Path
 
-// Silent API endpoint configuration — update with your deployed server URL.
-const val BACKEND_URL = "https://your-server-url.com"
+// Server pipeline endpoint, injected at build time from BACKEND_BASE_URL
+// (.env, local.properties or an environment variable). Empty = on-device pipeline only.
+val BACKEND_URL: String = BuildConfig.BACKEND_URL.trim()
 
 enum class GenerationMode(val apiValue: String) {
     TEXT_TO_VIDEO("text_to_video"),
