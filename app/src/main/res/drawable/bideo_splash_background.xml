@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Cold-start background: the obsidian canvas with the brand mark centred, so the first frame
+     the system draws already looks like Bideo instead of a blank flash. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/bideo_ink" />
+    <item
+        android:width="104dp"
+        android:height="104dp"
+        android:gravity="center"
+        android:drawable="@drawable/ic_bideo_mark" />
+</layer-list>

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Themed-icon layer: single-colour silhouette so Android's tinted icon packs render Bideo correctly. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M43.2,29.2 L65.2,29.2 A14,14 0 0 1 79.2,43.2 L79.2,65.2 A14,14 0 0 1 65.2,79.2 L43.2,79.2 A14,14 0 0 1 29.2,65.2 L29.2,43.2 A14,14 0 0 1 43.2,29.2 Z M45.4,40.3 L45.4,67.7 L70.2,54 Z" />
+
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M74.7,25.4 L76.9,32.2 L83.7,34.4 L76.9,36.6 L74.7,43.4 L72.5,36.6 L65.7,34.4 L72.5,32.2 Z" />
+</vector>

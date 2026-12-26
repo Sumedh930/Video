@@ -1,5 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- Mirrors com.example.ui.theme so XML-only surfaces (window background, splash) stay in sync. -->
+    <color name="bideo_ink">#FF080A0F</color>
+    <color name="bideo_surface">#FF12161F</color>
+    <color name="bideo_ember">#FFFF8A3D</color>
+    <color name="bideo_amber">#FFFFC061</color>
+
     <color name="purple_200">#FFBB86FC</color>
     <color name="purple_500">#FF6200EE</color>
     <color name="purple_700">#FF3700B3</color>
