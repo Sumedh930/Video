@@ -17,3 +17,18 @@ local.properties
 .env
 debug.keystore
 .android-preview/
+
+# Backend runtime artifacts
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+backend/outputs/
+backend/media_cache/
+backend/tmp_jobs/
+.pytest_cache/
+.ruff_cache/
+
+# Signing material must never be committed
+*.jks
+*.keystore
