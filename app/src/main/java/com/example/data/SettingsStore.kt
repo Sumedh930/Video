@@ -127,6 +127,7 @@ class SettingsStore(
                             videoUrl = videoUrl,
                             styleLabel = obj.optString("styleLabel", VideoStyle.CINEMATIC.label),
                             createdAtMs = obj.optLong("createdAtMs", System.currentTimeMillis()),
+                            scenes = readScenes(obj.optJSONArray("scenes")),
                         )
                     )
                 }
@@ -145,9 +146,72 @@ class SettingsStore(
                 put("videoUrl", v.videoUrl)
                 put("styleLabel", v.styleLabel)
                 put("createdAtMs", v.createdAtMs)
+                put("scenes", writeScenes(v.scenes))
             }
             arr.put(obj)
         }
         context.bideoPrefs.edit { it[recentVideosKey] = arr.toString() }
+    }
+
+    /**
+     * The storyboard has to be stored alongside the video: the Quick Re-edit entry
+     * point is only shown for history items that still carry their scenes, and
+     * re-rendering without re-fetching footage depends on the exact narration,
+     * visual keywords and per-scene colours surviving a process death.
+     */
+    private fun writeScenes(scenes: List<EditableScene>): JSONArray {
+        val arr = JSONArray()
+        scenes.take(MAX_REEDIT_SCENES).forEach { scene ->
+            arr.put(
+                JSONObject().apply {
+                    put("id", scene.id)
+                    put("narration", scene.narration)
+                    put("voiceoverNarration", scene.voiceoverNarration)
+                    put("visualKeyword", scene.visualKeyword)
+                    put("fallbackKeyword", scene.fallbackKeyword)
+                    put("visualPrompt", scene.visualPrompt)
+                    put("bgStartHex", scene.bgStartHex)
+                    put("bgEndHex", scene.bgEndHex)
+                    put("visualType", scene.visualType)
+                    put("cameraMotion", scene.cameraMotion)
+                    put("sfxKeyword", scene.sfxKeyword.orEmpty())
+                    put("sfxTiming", scene.sfxTiming)
+                }
+            )
+        }
+        return arr
+    }
+
+    private fun readScenes(arr: JSONArray?): List<EditableScene> {
+        if (arr == null) return emptyList()
+        return buildList {
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val narration = obj.optString("narration", "")
+                if (narration.isBlank()) continue
+                add(
+                    EditableScene(
+                        id = obj.optString("id").ifBlank { UUID.randomUUID().toString() },
+                        narration = narration,
+                        voiceoverNarration = obj.optString("voiceoverNarration", ""),
+                        visualKeyword = obj.optString("visualKeyword", ""),
+                        fallbackKeyword = obj.optString("fallbackKeyword", ""),
+                        visualPrompt = obj.optString("visualPrompt", ""),
+                        bgStartHex = obj.optString("bgStartHex", "#182235"),
+                        bgEndHex = obj.optString("bgEndHex", "#2B1F3D"),
+                        visualType = obj.optString("visualType", "stock"),
+                        cameraMotion = obj.optString("cameraMotion", "slow_zoom_in"),
+                        sfxKeyword = obj.optString("sfxKeyword", "").takeIf { it.isNotBlank() },
+                        sfxTiming = obj.optString("sfxTiming", "start"),
+                    )
+                )
+            }
+        }
+    }
+
+    private companion object {
+        // Matches the storyboard editor's own hard limit, so history can never hold
+        // a longer draft than the editor is able to show.
+        const val MAX_REEDIT_SCENES = 12
     }
 }

@@ -114,6 +114,11 @@ android {
             "robolectric.dependency.repo.url",
             "https://maven-central.storage-download.googleapis.com/maven2",
         )
+        // SettingsStore's DataStore delegate is a process-wide singleton and holds an
+        // internal mutex. A ViewModel write that is still queued when Robolectric resets
+        // the main looper keeps that mutex forever, so the next class deadlocks. One JVM
+        // per test class keeps every class starting from clean process state.
+        test.forkEvery = 1
       }
     }
   }
