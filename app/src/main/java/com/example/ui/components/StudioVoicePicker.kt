@@ -1,8 +1,8 @@
 package com.example.ui.components
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -30,13 +30,13 @@ import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -50,6 +50,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.BackgroundMusicMood
 import com.example.data.VoicePersona
+import com.example.ui.theme.BideoGradients
+import com.example.ui.theme.BideoRadii
+import com.example.ui.theme.BideoSpace
+import com.example.ui.theme.EmberFlame
+import com.example.ui.theme.EmberTint
+import com.example.ui.theme.MintAccent
+import com.example.ui.theme.SurfaceRaised
+import com.example.ui.theme.TextMid
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
@@ -70,24 +78,34 @@ internal fun StudioVoicePickerSection(
 ) {
     Column(
         modifier = Modifier.testTag("studio_voice_section"),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(BideoSpace.sm),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = "Studio Voice",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Text(
-                text = if (readyPersonas.isNotEmpty()) "${readyPersonas.size}/${VoicePersona.entries.size} ready" else "Tap play to hear",
-                style = MaterialTheme.typography.labelSmall,
-                color = if (readyPersonas.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        SectionEyebrow(
+            text = "Studio Voice",
+            trailing = {
+                val ready = readyPersonas.isNotEmpty()
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(BideoRadii.pill))
+                        .background(if (ready) EmberTint else SurfaceRaised)
+                        .padding(horizontal = BideoSpace.sm, vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(5.dp)
+                            .clip(CircleShape)
+                            .background(if (ready) MintAccent else TextMid),
+                    )
+                    Spacer(modifier = Modifier.width(BideoSpace.xs))
+                    Text(
+                        text = if (ready) "${readyPersonas.size}/${VoicePersona.entries.size} ready" else "Tap play to hear",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (ready) MintAccent else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+        )
 
         Row(
             modifier = Modifier
@@ -128,30 +146,36 @@ private fun StudioVoiceCard(
     onPreviewToggle: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val borderColor = if (selected) {
-        MaterialTheme.colorScheme.primary
-    } else {
-        MaterialTheme.colorScheme.outline
-    }
     val gradient = persona.swatchGradient()
+    val cardShape = RoundedCornerShape(BideoRadii.cardTight)
 
-    Surface(
+    Box(
         modifier = modifier
             .width(122.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .shadow(
+                elevation = if (selected) 14.dp else 0.dp,
+                shape = cardShape,
+                clip = false,
+                ambientColor = EmberFlame.copy(alpha = 0.35f),
+                spotColor = EmberFlame.copy(alpha = 0.55f),
+            )
+            .clip(cardShape)
+            .background(SurfaceRaised)
+            .background(BideoGradients.CardSheen)
+            .border(
+                width = if (selected) 1.4.dp else 1.dp,
+                brush = if (selected) BideoGradients.EmberBorder else BideoGradients.Hairline,
+                shape = cardShape,
+            )
             .clickable(onClick = onSelect),
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(if (selected) 2.dp else 1.dp, borderColor),
-        shadowElevation = if (selected) 2.dp else 0.dp,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(54.dp)
-                    .padding(4.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .height(56.dp)
+                    .padding(BideoSpace.xs)
+                    .clip(RoundedCornerShape(BideoRadii.tile))
                     .background(Brush.linearGradient(gradient)),
             ) {
                 // Stylized waveform visualization across the card banner
@@ -229,10 +253,11 @@ private fun StudioVoiceCard(
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopStart)
-                            .padding(4.dp)
-                            .size(16.dp)
+                            .padding(BideoSpace.xs)
+                            .size(17.dp)
                             .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary),
+                            .background(BideoGradients.EmberSweep)
+                            .border(1.dp, Color.White.copy(alpha = 0.18f), CircleShape),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
@@ -267,16 +292,25 @@ private fun StudioVoiceCard(
                     maxLines = 1,
                 )
                 if (isReady && !isPreviewing) {
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = "Instant",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        ),
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 1,
-                    )
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(4.dp)
+                                .clip(CircleShape)
+                                .background(MintAccent),
+                        )
+                        Spacer(modifier = Modifier.width(BideoSpace.hair))
+                        Text(
+                            text = "Instant",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                            color = MintAccent,
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
         }
@@ -293,74 +327,35 @@ internal fun BackgroundMusicPickerSection(
 ) {
     Column(
         modifier = Modifier.testTag("background_music_section"),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(BideoSpace.sm),
     ) {
-        Text(
-            text = "Background Music",
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
+        SectionEyebrow(text = "Background Music")
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(BideoSpace.sm),
         ) {
             BackgroundMusicMood.entries.forEach { mood ->
-                val selected = selectedMood == mood
-                Surface(
-                    modifier = Modifier
-                        .height(48.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .clickable { onSelect(mood) }
-                        .testTag("bgm_${mood.apiValue}_chip"),
-                    shape = RoundedCornerShape(999.dp),
-                    color = if (selected) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.background
-                    },
-                    border = if (selected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
-                    ) {
-                        Icon(
-                            imageVector = mood.icon(),
-                            contentDescription = null,
-                            tint = if (selected) {
-                                MaterialTheme.colorScheme.onPrimary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = mood.label,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (selected) {
-                                MaterialTheme.colorScheme.onPrimary
-                            } else {
-                                MaterialTheme.colorScheme.onSurface
-                            },
-                            maxLines = 1,
-                        )
-                    }
-                }
+                BideoChip(
+                    label = mood.label,
+                    selected = selectedMood == mood,
+                    onClick = { onSelect(mood) },
+                    icon = mood.icon(),
+                    height = 40.dp,
+                    modifier = Modifier.testTag("bgm_${mood.apiValue}_chip"),
+                )
             }
         }
     }
 }
 
 private fun VoicePersona.swatchGradient(): List<Color> = when (this) {
-    VoicePersona.STORYTELLER -> listOf(Color(0xFF1E293B), Color(0xFF3B82F6))
-    VoicePersona.WARM_FEMALE -> listOf(Color(0xFF9D174D), Color(0xFFF472B6))
-    VoicePersona.ENERGETIC -> listOf(Color(0xFFC2410C), Color(0xFFF59E0B))
-    VoicePersona.CINEMATIC_DEEP -> listOf(Color(0xFF1E1B4B), Color(0xFF6366F1))
-    VoicePersona.CALM_CLEAR -> listOf(Color(0xFF0F766E), Color(0xFF2DD4BF))
+    VoicePersona.STORYTELLER -> listOf(Color(0xFF131A2A), Color(0xFF4C8DF6))
+    VoicePersona.WARM_FEMALE -> listOf(Color(0xFF3A1230), Color(0xFFF06AA8))
+    VoicePersona.ENERGETIC -> listOf(Color(0xFF3A1608), Color(0xFFFFB85C))
+    VoicePersona.CINEMATIC_DEEP -> listOf(Color(0xFF141233), Color(0xFF8A7BFF))
+    VoicePersona.CALM_CLEAR -> listOf(Color(0xFF082A26), Color(0xFF4FD8E8))
 }
 
 private fun BackgroundMusicMood.icon(): ImageVector = when (this) {

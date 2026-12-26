@@ -12,6 +12,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -45,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -59,6 +61,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.theme.BideoGradients
+import com.example.ui.theme.EmberAmber
+import com.example.ui.theme.EmberFlame
+import com.example.ui.theme.EyebrowStyle
 import com.example.data.CaptionStyle
 import com.example.data.SceneAnimation
 import com.example.data.TextFontStyle
@@ -201,12 +207,13 @@ private fun PreviewMiniTag(text: String) {
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(999.dp))
-            .background(Color(0x8A0B0D14))
+            .background(Color(0xB305070A))
+            .border(1.dp, BideoGradients.Hairline, RoundedCornerShape(999.dp))
             .padding(horizontal = 8.dp, vertical = 3.dp),
     ) {
         Text(
             text = text,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+            style = EyebrowStyle.copy(fontSize = 9.sp, letterSpacing = 0.9.sp),
             color = Color.White.copy(alpha = 0.92f),
         )
     }
@@ -322,7 +329,11 @@ internal fun TextStyleVisualCard(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
-                    if (selected) Color(0xFF15171F) else Color(0xFFF2F4F8)
+                    if (selected) {
+                        Brush.linearGradient(listOf(Color(0xFF241A12), Color(0xFF1A1420)))
+                    } else {
+                        Brush.linearGradient(listOf(Color(0xFF171C27), Color(0xFF12161F)))
+                    }
                 ),
             contentAlignment = Alignment.Center,
         ) {
@@ -333,13 +344,13 @@ internal fun TextStyleVisualCard(
                 Text(
                     text = specimen,
                     style = fontStyle.toComposeTextStyle(22f),
-                    color = if (selected) Color.White else Color(0xFF12141A),
+                    color = if (selected) EmberAmber else Color(0xFFDCE3EF),
                     maxLines = 1,
                 )
                 Text(
                     text = sampleWord,
                     style = fontStyle.toComposeTextStyle(10f),
-                    color = if (selected) Color.White.copy(alpha = 0.75f) else Color(0xFF5D6473),
+                    color = if (selected) EmberAmber.copy(alpha = 0.8f) else Color(0xFF8A94A6),
                     maxLines = 1,
                 )
             }
@@ -385,22 +396,32 @@ private fun VisualSelectableCardShell(
     modifier: Modifier = Modifier,
     previewContent: @Composable () -> Unit,
 ) {
-    val borderColor = if (selected) {
-        MaterialTheme.colorScheme.primary
-    } else {
-        MaterialTheme.colorScheme.outline
-    }
-    val borderWidth = if (selected) 2.dp else 1.dp
+    val shellShape = RoundedCornerShape(16.dp)
 
     Surface(
         modifier = modifier
             .width(width)
-            .clip(RoundedCornerShape(14.dp))
+            .then(
+                if (selected) {
+                    Modifier.shadow(
+                        elevation = 12.dp,
+                        shape = shellShape,
+                        clip = false,
+                        ambientColor = EmberFlame.copy(alpha = 0.4f),
+                        spotColor = EmberFlame.copy(alpha = 0.55f),
+                    )
+                } else {
+                    Modifier
+                },
+            )
+            .clip(shellShape)
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(14.dp),
+        shape = shellShape,
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(borderWidth, borderColor),
-        shadowElevation = if (selected) 2.dp else 0.dp,
+        border = BorderStroke(
+            width = if (selected) 1.4.dp else 1.dp,
+            brush = if (selected) BideoGradients.EmberBorder else BideoGradients.Hairline,
+        ),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Box(
@@ -419,13 +440,13 @@ private fun VisualSelectableCardShell(
                             .padding(4.dp)
                             .size(18.dp)
                             .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary),
+                            .background(BideoGradients.EmberSweep),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Check,
                             contentDescription = "Selected",
-                            tint = MaterialTheme.colorScheme.onPrimary,
+                            tint = Color(0xFF080A0F),
                             modifier = Modifier.size(12.dp),
                         )
                     }

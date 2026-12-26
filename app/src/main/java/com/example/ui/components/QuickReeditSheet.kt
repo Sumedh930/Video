@@ -42,6 +42,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.ui.theme.BideoRadii
+import com.example.ui.theme.BideoSpace
+import com.example.ui.theme.EmberAmber
 import com.example.data.BackgroundMusicMood
 import com.example.data.CaptionPosition
 import com.example.data.CaptionStyle
@@ -77,7 +80,8 @@ fun QuickReeditSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        scrimColor = MaterialTheme.colorScheme.scrim.copy(alpha = 0.72f),
     ) {
         Column(
             modifier = Modifier
@@ -88,28 +92,36 @@ fun QuickReeditSheet(
                 .testTag("quick_reedit_sheet"),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = stringResource(R.string.quick_reedit_title),
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.onSurface,
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(BideoSpace.sm),
+            ) {
+                IconBadge(
+                    icon = Icons.Filled.AutoFixHigh,
+                    size = 36.dp,
+                    iconSize = 18.dp,
+                    tint = EmberAmber,
+                    container = MaterialTheme.colorScheme.surface,
                 )
-                Text(
-                    text = stringResource(R.string.quick_reedit_subtitle),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = stringResource(R.string.quick_reedit_title),
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = stringResource(R.string.quick_reedit_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+            BideoDivider()
 
             // Music mood + Volume
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = "Background Music",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
+                SectionEyebrow(text = "Background Music")
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -141,11 +153,7 @@ fun QuickReeditSheet(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Text(
-                        text = stringResource(R.string.sound_effects_label),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
+                    SectionEyebrow(text = stringResource(R.string.sound_effects_label))
                     Switch(
                         checked = uiState.sfxEnabled,
                         onCheckedChange = onSfxEnabledChange,
@@ -166,11 +174,7 @@ fun QuickReeditSheet(
 
             // Caption Style + Position + Font
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "Captions",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
+                SectionEyebrow(text = "Captions")
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -222,11 +226,7 @@ fun QuickReeditSheet(
 
             // Export Quality + Hook Title + Progress Bar + Watermark
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = stringResource(R.string.export_quality_label),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
+                SectionEyebrow(text = stringResource(R.string.export_quality_label))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -267,7 +267,8 @@ fun QuickReeditSheet(
                     label = { Text(stringResource(R.string.watermark_label)) },
                     placeholder = { Text(stringResource(R.string.watermark_placeholder)) },
                     singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(BideoRadii.tile),
+                    colors = bideoFieldColors(),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("reedit_watermark_input"),
@@ -276,29 +277,14 @@ fun QuickReeditSheet(
 
             Spacer(modifier = Modifier.height(4.dp))
 
-            Button(
+            EmberButton(
                 onClick = onApplyReedit,
-                shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                ),
+                label = stringResource(R.string.apply_reedit_cta),
+                icon = Icons.Filled.AutoFixHigh,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(52.dp)
                     .testTag("apply_reedit_button"),
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.AutoFixHigh,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = stringResource(R.string.apply_reedit_cta),
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                )
-            }
+            )
         }
     }
 }
@@ -346,36 +332,10 @@ private fun SheetOptionPill(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
-        modifier = modifier
-            .height(48.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(12.dp),
-        color = if (selected) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            MaterialTheme.colorScheme.background
-        },
-        border = if (selected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-    ) {
-        Box(
-            modifier = Modifier.padding(horizontal = 8.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium.copy(
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                ),
-                color = if (selected) {
-                    MaterialTheme.colorScheme.onPrimary
-                } else {
-                    MaterialTheme.colorScheme.onSurface
-                },
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
+    BideoChip(
+        label = label,
+        selected = selected,
+        onClick = onClick,
+        modifier = modifier,
+    )
 }

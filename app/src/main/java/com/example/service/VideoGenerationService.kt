@@ -10,10 +10,12 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.graphics.Bitmap
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.drawable.toBitmap
 import com.example.MainActivity
 import com.example.R
 
@@ -90,6 +92,18 @@ class VideoGenerationService : Service() {
         private const val EXTRA_TITLE = "extra_title"
         private const val EXTRA_DETAIL = "extra_detail"
 
+        /** Square brand emblem used as the large icon on the "video ready" notification. */
+        private const val EMBLEM_PX = 144
+
+        private fun emberAccent(context: Context): Int =
+            runCatching { ContextCompat.getColor(context, R.color.bideo_ember) }
+                .getOrDefault(0xFFFF8A3D.toInt())
+
+        private fun brandEmblem(context: Context): Bitmap? = runCatching {
+            ContextCompat.getDrawable(context, R.drawable.img_app_icon_reel_1797237189245)
+                ?.toBitmap(EMBLEM_PX, EMBLEM_PX)
+        }.getOrNull()
+
         fun startOrUpdateProgress(
             context: Context,
             percent: Int,
@@ -132,7 +146,9 @@ class VideoGenerationService : Service() {
                     "Your video is ready to watch and save."
                 }
                 val notification = NotificationCompat.Builder(context, CHANNEL_READY)
-                    .setSmallIcon(R.mipmap.ic_launcher)
+                    .setSmallIcon(R.drawable.ic_notification)
+                    .setColor(emberAccent(context))
+                    .setLargeIcon(brandEmblem(context))
                     .setContentTitle("Your video is ready")
                     .setContentText(body)
                     .setAutoCancel(true)
@@ -166,6 +182,7 @@ class VideoGenerationService : Service() {
         private fun ensureChannels(context: Context) {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
             val nm = context.getSystemService(NotificationManager::class.java) ?: return
+            val accent = emberAccent(context)
             val progressChannel = NotificationChannel(
                 CHANNEL_PROGRESS,
                 "Video Creation Progress",
@@ -173,6 +190,7 @@ class VideoGenerationService : Service() {
             ).apply {
                 description = "Shows live progress while your video is created in the background."
                 setShowBadge(false)
+                setLightColor(accent)
             }
             val readyChannel = NotificationChannel(
                 CHANNEL_READY,
@@ -180,6 +198,7 @@ class VideoGenerationService : Service() {
                 NotificationManager.IMPORTANCE_DEFAULT,
             ).apply {
                 description = "Notifies you as soon as your video is ready to preview."
+                setLightColor(accent)
             }
             nm.createNotificationChannel(progressChannel)
             nm.createNotificationChannel(readyChannel)
@@ -201,7 +220,8 @@ class VideoGenerationService : Service() {
             }
             val contentIntent = PendingIntent.getActivity(context, 101, openIntent, piFlags)
             return NotificationCompat.Builder(context, CHANNEL_PROGRESS)
-                .setSmallIcon(R.mipmap.ic_launcher)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setColor(emberAccent(context))
                 .setContentTitle("$title · $percent%")
                 .setContentText(detail)
                 .setOngoing(true)

@@ -12,6 +12,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -32,9 +33,18 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.EditNote
+import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Science
+import androidx.compose.material.icons.filled.TipsAndUpdates
+import androidx.compose.material.icons.outlined.Article
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -55,6 +65,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -64,6 +76,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.BackgroundMusicMood
 import com.example.data.CaptionPosition
@@ -82,11 +95,31 @@ import com.example.ui.BideoUiState
 import com.example.ui.ReelCraftViewModel
 import com.example.ui.VideoCreationState
 import com.example.ui.components.AudioCaptionQuickTogglesRow
+import com.example.ui.components.BideoBackdrop
+import com.example.ui.components.BideoCard
+import com.example.ui.components.BideoCardRow
+import com.example.ui.components.BideoChip
+import com.example.ui.components.BideoDivider
+import com.example.ui.components.BideoProgressRail
+import com.example.ui.components.BideoWordmark
 import com.example.ui.components.CustomizePanel
+import com.example.ui.components.EmberButton
+import com.example.ui.components.EmberGhostButton
+import com.example.ui.components.IconBadge
 import com.example.ui.components.RecentVideosStrip
+import com.example.ui.components.SectionEyebrow
 import com.example.ui.components.StoryboardEditorCard
 import com.example.ui.components.VideoPlayerCard
+import com.example.ui.theme.BideoGradients
+import com.example.ui.theme.BideoRadii
+import com.example.ui.theme.EmberAmber
+import com.example.ui.theme.EmberFlame
+import com.example.ui.theme.BideoSpace
+import com.example.ui.theme.EyebrowStyle
+import com.example.ui.theme.Hairline
+import com.example.ui.theme.MintAccent
 import com.example.ui.theme.SoftErrorBorder
+import com.example.ui.theme.TextFaint
 
 private val QUICK_IDEAS_HINDI = listOf(
     "Doraemon ki kahani",
@@ -225,23 +258,43 @@ fun StudioScreen(
             .background(MaterialTheme.colorScheme.background),
         contentAlignment = Alignment.TopCenter,
     ) {
+        BideoBackdrop(modifier = Modifier.matchParentSize())
         Column(
             modifier = Modifier
                 .widthIn(max = 560.dp)
                 .fillMaxSize()
                 .verticalScroll(scrollState)
                 .padding(horizontal = 20.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            // 1. Header: Clean title "Bideo" on the left
-            Text(
-                text = stringResource(R.string.app_name),
-                style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.onBackground,
+            // 1. Header: brand lockup on the left, live status pill on the right
+            Row(
                 modifier = Modifier
-                    .padding(top = 2.dp)
-                    .testTag("app_header_title"),
-            )
+                    .fillMaxWidth()
+                    .padding(top = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                BideoWordmark(tag = "app_header_title")
+                BideoCardRow(
+                    modifier = Modifier.height(32.dp),
+                    contentPadding = BideoSpace.md,
+                    containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(if (hasValidInput) MintAccent else TextFaint),
+                    )
+                    Spacer(modifier = Modifier.width(BideoSpace.xs))
+                    Text(
+                        text = if (hasValidInput) "Ready" else "Draft",
+                        style = EyebrowStyle.copy(fontSize = 10.sp, letterSpacing = 1.1.sp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
 
             // 2. Mode Switcher (Segmented Control / 2 Tabs)
             ModeSegmentedControl(
@@ -250,144 +303,138 @@ fun StudioScreen(
             )
 
             // 3. Dynamic Input Card
-            Surface(
+            BideoCard(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                shadowElevation = 1.dp,
+                contentPadding = BideoSpace.md,
             ) {
-                Column(
+                AnimatedContent(
+                    targetState = uiState.mode,
+                    transitionSpec = { fadeIn() togetherWith fadeOut() },
+                    label = "helper_label_transition",
+                ) { mode ->
+                    Text(
+                        text = if (mode == GenerationMode.TEXT_TO_VIDEO) {
+                            stringResource(R.string.helper_text_to_video)
+                        } else {
+                            stringResource(R.string.helper_script_to_video)
+                        },
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.testTag("mode_helper_label"),
+                    )
+                }
+
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                        .height(inputBoxHeight)
+                        .clip(RoundedCornerShape(BideoRadii.control))
+                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                        .border(1.dp, BideoGradients.Hairline, RoundedCornerShape(BideoRadii.control)),
                 ) {
-                    AnimatedContent(
-                        targetState = uiState.mode,
-                        transitionSpec = { fadeIn() togetherWith fadeOut() },
-                        label = "helper_label_transition",
-                    ) { mode ->
+                    if (uiState.activeText.isEmpty()) {
                         Text(
-                            text = if (mode == GenerationMode.TEXT_TO_VIDEO) {
-                                stringResource(R.string.helper_text_to_video)
+                            text = if (isScriptMode) {
+                                stringResource(R.string.placeholder_script_to_video)
                             } else {
-                                stringResource(R.string.helper_script_to_video)
+                                stringResource(R.string.placeholder_text_to_video)
                             },
-                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.testTag("mode_helper_label"),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                            modifier = Modifier.padding(horizontal = 13.dp, vertical = 12.dp),
                         )
                     }
-
-                    Box(
+                    BasicTextField(
+                        value = uiState.activeText,
+                        onValueChange = onTextChange,
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(
+                            color = MaterialTheme.colorScheme.onSurface,
+                            lineHeight = 22.sp,
+                        ),
+                        cursorBrush = SolidColor(EmberFlame),
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .height(inputBoxHeight),
-                    ) {
-                        if (uiState.activeText.isEmpty()) {
-                            Text(
-                                text = if (isScriptMode) {
-                                    stringResource(R.string.placeholder_script_to_video)
-                                } else {
-                                    stringResource(R.string.placeholder_text_to_video)
-                                },
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
-                            )
-                        }
-                        BasicTextField(
-                            value = uiState.activeText,
-                            onValueChange = onTextChange,
-                            textStyle = MaterialTheme.typography.bodyLarge.copy(
-                                color = MaterialTheme.colorScheme.onSurface,
-                            ),
-                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .testTag("prompt_input_field"),
-                        )
-                    }
+                            .fillMaxSize()
+                            .padding(horizontal = 13.dp, vertical = 12.dp)
+                            .testTag("prompt_input_field"),
+                    )
+                }
 
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(BideoSpace.xs),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                        BideoCardRow(
+                            modifier = Modifier
+                                .height(34.dp)
+                                .clip(RoundedCornerShape(BideoRadii.pill))
+                                .clickable(enabled = !uiState.isAssistBusy) { onMagicAssistClick() }
+                                .testTag("magic_assist_button"),
+                            shape = RoundedCornerShape(BideoRadii.pill),
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            contentPadding = BideoSpace.md,
+                            selected = uiState.isAssistBusy,
                         ) {
-                            Surface(
+                            if (uiState.isAssistBusy) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(13.dp),
+                                    strokeWidth = 1.8.dp,
+                                    color = EmberAmber,
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Filled.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = EmberFlame,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text(
+                                text = if (isScriptMode) "Polish" else "Surprise Me",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+
+                        if (uiState.activeText.isNotEmpty()) {
+                            Text(
+                                text = "Clear",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier
-                                    .height(34.dp)
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .clickable(enabled = !uiState.isAssistBusy) { onMagicAssistClick() }
-                                    .testTag("magic_assist_button"),
-                                shape = RoundedCornerShape(999.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant,
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                ) {
-                                    if (uiState.isAssistBusy) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(13.dp),
-                                            strokeWidth = 1.8.dp,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                        )
-                                    } else {
-                                        Icon(
-                                            imageVector = Icons.Filled.AutoAwesome,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onSurface,
-                                            modifier = Modifier.size(14.dp),
-                                        )
-                                    }
-                                    Text(
-                                        text = if (isScriptMode) "Polish" else "Surprise Me",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                    )
-                                }
-                            }
-
-                            if (uiState.activeText.isNotEmpty()) {
-                                Surface(
-                                    modifier = Modifier
-                                        .height(34.dp)
-                                        .clip(RoundedCornerShape(999.dp))
-                                        .clickable { onClearText() }
-                                        .testTag("clear_input_button"),
-                                    shape = RoundedCornerShape(999.dp),
-                                    color = MaterialTheme.colorScheme.background,
-                                ) {
-                                    Box(
-                                        modifier = Modifier.padding(horizontal = 10.dp),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Text(
-                                            text = "Clear",
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                }
-                            }
+                                    .clip(RoundedCornerShape(BideoRadii.pill))
+                                    .clickable { onClearText() }
+                                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                                    .testTag("clear_input_button"),
+                            )
                         }
+                    }
 
-                        val counterText = if (isScriptMode) {
-                            "${uiState.scriptWordCount} / ${ReelCraftViewModel.MAX_SCRIPT_WORDS} words"
-                        } else {
-                            "${uiState.topicText.length} / ${ReelCraftViewModel.MAX_TOPIC_CHARS}"
-                        }
+                    val counterText = if (isScriptMode) {
+                        "${uiState.scriptWordCount} / ${ReelCraftViewModel.MAX_SCRIPT_WORDS} words"
+                    } else {
+                        "${uiState.topicText.length} / ${ReelCraftViewModel.MAX_TOPIC_CHARS}"
+                    }
+                    Box(
+                        modifier = Modifier
+                            .height(26.dp)
+                            .clip(RoundedCornerShape(BideoRadii.pill))
+                            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                            .border(1.dp, BideoGradients.Hairline, RoundedCornerShape(BideoRadii.pill)),
+                        contentAlignment = Alignment.Center,
+                    ) {
                         Text(
                             text = counterText,
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.testTag("input_counter_text"),
+                            modifier = Modifier
+                                .padding(horizontal = BideoSpace.sm)
+                                .testTag("input_counter_text"),
                         )
                     }
                 }
@@ -400,30 +447,30 @@ fun StudioScreen(
                 } else {
                     QUICK_IDEAS_HINDI
                 }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    ideas.forEach { idea ->
-                        Surface(
-                            modifier = Modifier
-                                .height(36.dp)
-                                .clip(RoundedCornerShape(999.dp))
-                                .clickable { onQuickIdeaSelect(idea) },
-                            shape = RoundedCornerShape(999.dp),
-                            color = MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                        ) {
+                Column(verticalArrangement = Arrangement.spacedBy(BideoSpace.xs)) {
+                    SectionEyebrow(text = "Try one of these")
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(BideoSpace.xs),
+                    ) {
+                        ideas.forEach { idea ->
                             Box(
-                                modifier = Modifier.padding(horizontal = 14.dp),
+                                modifier = Modifier
+                                    .height(34.dp)
+                                    .clip(RoundedCornerShape(BideoRadii.pill))
+                                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.7f))
+                                    .border(1.dp, BideoGradients.Hairline, RoundedCornerShape(BideoRadii.pill))
+                                    .clickable { onQuickIdeaSelect(idea) }
+                                    .padding(horizontal = BideoSpace.lg),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
                                     text = idea,
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
                                 )
                             }
                         }
@@ -538,72 +585,38 @@ fun StudioScreen(
                 onToggleCaptions = onToggleCaptions,
             )
 
-            // 7. Primary Solid Black Button + Optional Storyboard Editor Button
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Button(
+            // 7. Primary ember CTA + storyboard shortcut
+            Column(verticalArrangement = Arrangement.spacedBy(BideoSpace.sm)) {
+                EmberButton(
                     onClick = {
                         keyboardController?.hide()
                         onGenerateClick()
                     },
-                    enabled = !isLoading && hasValidInput,
-                    shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                        disabledContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
-                        disabledContentColor = MaterialTheme.colorScheme.onPrimary,
-                    ),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(54.dp)
-                        .testTag("generate_video_button"),
-                ) {
-                    if (isLoading) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.onPrimary,
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text(
-                            text = stringResource(R.string.generating_video_cta),
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                        )
+                    label = if (isLoading) {
+                        stringResource(R.string.generating_video_cta)
                     } else {
-                        Text(
-                            text = stringResource(R.string.generate_video_cta),
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                        )
-                    }
-                }
-
-                OutlinedButton(
+                        stringResource(R.string.generate_video_cta)
+                    },
+                    enabled = !isLoading && hasValidInput,
+                    loading = isLoading,
+                    icon = Icons.Filled.Bolt,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("generate_video_button"),
+                )
+                EmberGhostButton(
                     onClick = {
                         keyboardController?.hide()
                         onPreviewStoryboardClick()
                     },
+                    label = "Plan scenes first",
+                    icon = Icons.Filled.EditNote,
                     enabled = !isLoading && hasValidInput,
-                    shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    height = 46.dp,
                     modifier = Modifier
-                        .height(54.dp)
+                        .fillMaxWidth()
                         .testTag("preview_scenes_button"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.EditNote,
-                        contentDescription = "Edit scenes before generating",
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = "Scenes",
-                        style = MaterialTheme.typography.labelLarge,
-                    )
-                }
+                )
             }
 
             // Loading / Storyboard / Completed / Friendly Error Section
@@ -615,44 +628,32 @@ fun StudioScreen(
                     VideoCreationState.Idle -> Unit
 
                     is VideoCreationState.Loading -> {
-                        Surface(
+                        BideoCard(
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(20.dp),
-                            color = MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                            contentPadding = BideoSpace.lg,
                         ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(18.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(BideoSpace.sm),
                             ) {
+                                IconBadge(
+                                    icon = Icons.Filled.Movie,
+                                    size = 34.dp,
+                                    iconSize = 17.dp,
+                                    tint = EmberAmber,
+                                    container = MaterialTheme.colorScheme.surfaceContainerLow,
+                                )
                                 Text(
                                     text = state.statusMessage,
                                     style = MaterialTheme.typography.titleMedium,
                                     color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.weight(1f),
                                 )
-                                if (state.progress != null) {
-                                    LinearProgressIndicator(
-                                        progress = { state.progress.coerceIn(0f, 1f) },
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(6.dp)
-                                            .clip(RoundedCornerShape(999.dp)),
-                                        color = MaterialTheme.colorScheme.primary,
-                                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                                    )
-                                } else {
-                                    LinearProgressIndicator(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(6.dp)
-                                            .clip(RoundedCornerShape(999.dp)),
-                                        color = MaterialTheme.colorScheme.primary,
-                                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                                    )
-                                }
                             }
+                            Spacer(modifier = Modifier.height(BideoSpace.sm))
+                            BideoProgressRail(
+                                fraction = state.progress?.coerceIn(0f, 1f),
+                            )
                         }
                     }
 
@@ -699,61 +700,55 @@ fun StudioScreen(
                         var diagnosticsReport by remember { mutableStateOf("") }
                         val copiedMsg = stringResource(R.string.diagnostics_copied_msg)
 
-                        Surface(
+                        BideoCard(
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(20.dp),
-                            color = MaterialTheme.colorScheme.errorContainer,
-                            border = BorderStroke(1.dp, SoftErrorBorder),
+                            containerColor = MaterialTheme.colorScheme.errorContainer,
+                            contentPadding = BideoSpace.lg,
                         ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(18.dp),
-                                verticalArrangement = Arrangement.spacedBy(14.dp),
+                            Row(
+                                verticalAlignment = Alignment.Top,
+                                horizontalArrangement = Arrangement.spacedBy(BideoSpace.sm),
                             ) {
+                                Icon(
+                                    imageVector = Icons.Filled.ErrorOutline,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(20.dp),
+                                )
                                 Text(
                                     text = state.message,
                                     style = MaterialTheme.typography.bodyLarge,
                                     color = MaterialTheme.colorScheme.onErrorContainer,
-                                    modifier = Modifier.testTag("error_message_text"),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("error_message_text"),
                                 )
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Button(
-                                        onClick = {
-                                            keyboardController?.hide()
-                                            onGenerateClick()
-                                        },
-                                        shape = RoundedCornerShape(12.dp),
-                                        colors = ButtonDefaults.buttonColors(
-                                            containerColor = MaterialTheme.colorScheme.primary,
-                                            contentColor = MaterialTheme.colorScheme.onPrimary,
-                                        ),
-                                        modifier = Modifier
-                                            .height(48.dp)
-                                            .testTag("retry_button"),
-                                    ) {
-                                        Text(stringResource(R.string.retry_cta))
-                                    }
-                                    OutlinedButton(
-                                        onClick = {
-                                            diagnosticsReport = BideoDiagnostics.buildReportText()
-                                            showDiagnosticsDialog = true
-                                        },
-                                        shape = RoundedCornerShape(12.dp),
-                                        border = BorderStroke(1.dp, SoftErrorBorder),
-                                        modifier = Modifier
-                                            .height(48.dp)
-                                            .testTag("error_details_button"),
-                                    ) {
-                                        Text(
-                                            text = stringResource(R.string.error_details_cta),
-                                            color = MaterialTheme.colorScheme.onErrorContainer,
-                                        )
-                                    }
-                                }
+                            }
+                            BideoDivider()
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(BideoSpace.sm),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                EmberButton(
+                                    onClick = {
+                                        keyboardController?.hide()
+                                        onGenerateClick()
+                                    },
+                                    label = stringResource(R.string.retry_cta),
+                                    icon = Icons.Filled.Refresh,
+                                    height = 46.dp,
+                                    modifier = Modifier.testTag("retry_button"),
+                                )
+                                EmberGhostButton(
+                                    onClick = {
+                                        diagnosticsReport = BideoDiagnostics.buildReportText()
+                                        showDiagnosticsDialog = true
+                                    },
+                                    label = stringResource(R.string.error_details_cta),
+                                    height = 46.dp,
+                                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                                    modifier = Modifier.testTag("error_details_button"),
+                                )
                             }
                         }
 
@@ -763,8 +758,9 @@ fun StudioScreen(
                                 title = { Text(stringResource(R.string.diagnostics_title)) },
                                 text = {
                                     Surface(
-                                        shape = RoundedCornerShape(12.dp),
-                                        color = MaterialTheme.colorScheme.surfaceVariant,
+                                        shape = RoundedCornerShape(BideoRadii.control),
+                                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                                        border = BorderStroke(1.dp, Hairline),
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .heightIn(min = 100.dp, max = 320.dp),
@@ -847,28 +843,27 @@ private fun ModeSegmentedControl(
     selectedMode: GenerationMode,
     onModeSelect: (GenerationMode) -> Unit,
 ) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+    Column(verticalArrangement = Arrangement.spacedBy(BideoSpace.xs)) {
+        SectionEyebrow(text = "Creation mode")
+        BideoCardRow(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(BideoRadii.control),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            contentPadding = BideoSpace.xxs,
+            horizontalArrangement = Arrangement.spacedBy(BideoSpace.xxs),
         ) {
-            SegmentTabItem(
+            ModeTabItem(
                 label = stringResource(R.string.mode_text_to_video),
+                icon = Icons.Filled.TipsAndUpdates,
                 selected = selectedMode == GenerationMode.TEXT_TO_VIDEO,
                 onClick = { onModeSelect(GenerationMode.TEXT_TO_VIDEO) },
                 modifier = Modifier
                     .weight(1f)
                     .testTag("mode_tab_text_to_video"),
             )
-            SegmentTabItem(
+            ModeTabItem(
                 label = stringResource(R.string.mode_script_to_video),
+                icon = Icons.Outlined.Article,
                 selected = selectedMode == GenerationMode.SCRIPT_TO_VIDEO,
                 onClick = { onModeSelect(GenerationMode.SCRIPT_TO_VIDEO) },
                 modifier = Modifier
@@ -880,39 +875,54 @@ private fun ModeSegmentedControl(
 }
 
 @Composable
-private fun SegmentTabItem(
+private fun ModeTabItem(
     label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
+    val shape = RoundedCornerShape(BideoRadii.tile)
+    Box(
         modifier = modifier
-            .height(48.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .height(46.dp)
+            .clip(shape)
+            .background(
+                if (selected) {
+                    Brush.linearGradient(listOf(EmberFlame.copy(alpha = 0.20f), Color(0xFFF2445A).copy(alpha = 0.14f)))
+                } else {
+                    Brush.linearGradient(listOf(Color.Transparent, Color.Transparent))
+                },
+                shape,
+            )
+            .then(
+                if (selected) {
+                    Modifier.border(1.dp, BideoGradients.EmberBorder, shape)
+                } else {
+                    Modifier
+                },
+            )
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(12.dp),
-        color = if (selected) {
-            MaterialTheme.colorScheme.surface
-        } else {
-            MaterialTheme.colorScheme.surfaceVariant
-        },
-        shadowElevation = if (selected) 2.dp else 0.dp,
+        contentAlignment = Alignment.Center,
     ) {
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center,
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(BideoSpace.xs),
         ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (selected) EmberAmber else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(16.dp),
+            )
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelLarge.copy(
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                 ),
-                color = if (selected) {
-                    MaterialTheme.colorScheme.onSurface
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
+                color = if (selected) EmberAmber else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -933,83 +943,27 @@ private fun CompactSegmentedOptionGroup(
 ) {
     Column(
         modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(BideoSpace.xs),
     ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Surface(
+        SectionEyebrow(text = title)
+        BideoCardRow(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            shape = RoundedCornerShape(BideoRadii.control),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            contentPadding = BideoSpace.hair,
+            horizontalArrangement = Arrangement.spacedBy(BideoSpace.hair),
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(3.dp),
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                options.forEach { opt ->
-                    CompactPairPill(
-                        label = opt.label,
-                        selected = opt.selected,
-                        compactText = options.size >= 3,
-                        onClick = opt.onClick,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag(opt.tag),
-                    )
-                }
+            options.forEach { opt ->
+                BideoChip(
+                    label = opt.label,
+                    selected = opt.selected,
+                    onClick = opt.onClick,
+                    height = 40.dp,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag(opt.tag),
+                )
             }
-        }
-    }
-}
-
-@Composable
-private fun CompactPairPill(
-    label: String,
-    selected: Boolean,
-    compactText: Boolean = false,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        modifier = modifier
-            .height(48.dp)
-            .clip(RoundedCornerShape(11.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(11.dp),
-        color = if (selected) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            MaterialTheme.colorScheme.surface
-        },
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = if (compactText) 2.dp else 4.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = label,
-                style = (if (compactText) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium).copy(
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                ),
-                color = if (selected) {
-                    MaterialTheme.colorScheme.onPrimary
-                } else {
-                    MaterialTheme.colorScheme.onSurface
-                },
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
-            )
         }
     }
 }

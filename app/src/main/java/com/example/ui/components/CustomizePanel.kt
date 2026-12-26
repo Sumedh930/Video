@@ -9,6 +9,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -57,6 +59,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -64,6 +68,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.ui.components.BideoCard
+import com.example.ui.components.BideoCardRow
+import com.example.ui.components.IconBadge
+import com.example.ui.components.SectionEyebrow
+import com.example.ui.theme.BideoGradients
+import com.example.ui.theme.BideoRadii
+import com.example.ui.theme.BideoSpace
+import com.example.ui.theme.EmberAmber
+import com.example.ui.theme.EmberCrimson
+import com.example.ui.theme.EmberFlame
+import com.example.ui.theme.Hairline
 import com.example.ai.OfflineVoicePackState
 import com.example.data.BackgroundMusicMood
 import com.example.data.CaptionPosition
@@ -147,19 +162,19 @@ fun CustomizePanel(
         append(if (selectedCaptionStyle == CaptionStyle.OFF) "Off" else selectedCaptionStyle.label)
     }
 
-    Surface(
+    BideoCard(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        shape = RoundedCornerShape(20.dp),
+        contentPadding = BideoSpace.xs,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(52.dp)
+                    .height(56.dp)
+                    .clip(RoundedCornerShape(16.dp))
                     .clickable { expanded = !expanded }
-                    .padding(horizontal = 16.dp)
+                    .padding(horizontal = BideoSpace.md)
                     .testTag("customize_toggle_row"),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -168,26 +183,37 @@ fun CustomizePanel(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.weight(1f),
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.Tune,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(18.dp),
+                    IconBadge(
+                        icon = Icons.Filled.Tune,
+                        size = 30.dp,
+                        iconSize = 16.dp,
+                        tint = if (expanded) EmberAmber else MaterialTheme.colorScheme.onSurface,
+                        container = MaterialTheme.colorScheme.surfaceContainerLow,
                     )
-                    Spacer(modifier = Modifier.width(10.dp))
+                    Spacer(modifier = Modifier.width(BideoSpace.sm))
                     Text(
                         text = stringResource(R.string.customize_studio_title),
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = summaryText,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Spacer(modifier = Modifier.width(BideoSpace.sm))
+                    Box(
+                        modifier = Modifier
+                            .height(24.dp)
+                            .clip(RoundedCornerShape(BideoRadii.pill))
+                            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                            .border(1.dp, BideoGradients.Hairline, RoundedCornerShape(BideoRadii.pill))
+                            .padding(horizontal = BideoSpace.sm),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = summaryText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
 
                 Icon(
@@ -226,18 +252,13 @@ fun CustomizePanel(
                     )
 
                     // 3-Group Segmented Bar (Audio · Visuals · Captions) — eliminates long vertical scroll
-                    Surface(
+                    BideoCardRow(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        shape = RoundedCornerShape(BideoRadii.control),
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        contentPadding = BideoSpace.hair,
+                        horizontalArrangement = Arrangement.spacedBy(BideoSpace.hair),
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
                             CustomizeGroup.entries.forEach { group ->
                                 val label = when (group) {
                                     CustomizeGroup.AUDIO -> stringResource(R.string.group_audio)
@@ -255,7 +276,6 @@ fun CustomizePanel(
                                 )
                             }
                         }
-                    }
 
                     // Active Group Content (only 2-3 focused controls visible at a time)
                     AnimatedContent(
@@ -283,11 +303,7 @@ fun CustomizePanel(
                                         modifier = Modifier.testTag("voice_quality_section"),
                                         verticalArrangement = Arrangement.spacedBy(8.dp),
                                     ) {
-                                        Text(
-                                            text = stringResource(R.string.voice_quality_label),
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                        )
+                                        SectionEyebrow(text = stringResource(R.string.voice_quality_label))
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -320,11 +336,7 @@ fun CustomizePanel(
                                         modifier = Modifier.testTag("voice_mood_section"),
                                         verticalArrangement = Arrangement.spacedBy(8.dp),
                                     ) {
-                                        Text(
-                                            text = stringResource(R.string.voice_delivery_label),
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                        )
+                                        SectionEyebrow(text = stringResource(R.string.voice_delivery_label))
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -357,23 +369,15 @@ fun CustomizePanel(
                                     }
 
                                     // Sound Effects (SFX) On / Off
-                                    Surface(
+                                    BideoCardRow(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clip(RoundedCornerShape(14.dp))
+                                            .clip(RoundedCornerShape(BideoRadii.control))
                                             .clickable { onSfxEnabledChange(!sfxEnabled) }
                                             .testTag("sfx_toggle_row"),
-                                        shape = RoundedCornerShape(14.dp),
-                                        color = MaterialTheme.colorScheme.background,
-                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
                                     ) {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                        ) {
                                             Row(
                                                 modifier = Modifier.weight(1f),
                                                 verticalAlignment = Alignment.CenterVertically,
@@ -394,11 +398,7 @@ fun CustomizePanel(
                                                     modifier = Modifier.size(20.dp),
                                                 )
                                                 Column {
-                                                    Text(
-                                                        text = stringResource(R.string.sound_effects_label),
-                                                        style = MaterialTheme.typography.labelLarge,
-                                                        color = MaterialTheme.colorScheme.onSurface,
-                                                    )
+                                                    SectionEyebrow(text = stringResource(R.string.sound_effects_label))
                                                     Text(
                                                         text = stringResource(R.string.sound_effects_subtitle),
                                                         style = MaterialTheme.typography.bodySmall,
@@ -413,12 +413,14 @@ fun CustomizePanel(
                                                 checked = sfxEnabled,
                                                 onCheckedChange = onSfxEnabledChange,
                                                 colors = SwitchDefaults.colors(
-                                                    checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
-                                                    checkedTrackColor = MaterialTheme.colorScheme.primary,
+                                                    checkedThumbColor = Color(0xFF080A0F),
+                                                    checkedTrackColor = EmberFlame,
+                                                    uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    uncheckedTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                                    uncheckedBorderColor = Color.Transparent,
                                                 ),
                                                 modifier = Modifier.testTag("sfx_toggle_switch"),
                                             )
-                                        }
                                     }
                                     if (sfxEnabled) {
                                         LabeledVolumeSlider(
@@ -431,11 +433,7 @@ fun CustomizePanel(
 
                                     // Voice Pace
                                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Text(
-                                            text = "Voice Pace",
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                        )
+                                        SectionEyebrow(text = "Voice Pace")
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -462,11 +460,7 @@ fun CustomizePanel(
                                         modifier = Modifier.testTag("scene_animation_section"),
                                         verticalArrangement = Arrangement.spacedBy(8.dp),
                                     ) {
-                                        Text(
-                                            text = "Scene Animation",
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                        )
+                                        SectionEyebrow(text = "Scene Animation")
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -491,11 +485,7 @@ fun CustomizePanel(
                                         modifier = Modifier.testTag("visual_mood_section"),
                                         verticalArrangement = Arrangement.spacedBy(8.dp),
                                     ) {
-                                        Text(
-                                            text = "Visual Mood",
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                        )
+                                        SectionEyebrow(text = "Visual Mood")
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -516,11 +506,7 @@ fun CustomizePanel(
                                     // Video Length (only in Text to Video mode)
                                     if (mode == GenerationMode.TEXT_TO_VIDEO) {
                                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            Text(
-                                                text = "Video Length",
-                                                style = MaterialTheme.typography.labelLarge,
-                                                color = MaterialTheme.colorScheme.onSurface,
-                                            )
+                                            SectionEyebrow(text = "Video Length")
                                             Row(
                                                 modifier = Modifier.fillMaxWidth(),
                                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -540,11 +526,7 @@ fun CustomizePanel(
                                     }
                                     // Export Quality (720p Fast vs 1080p HD)
                                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Text(
-                                            text = stringResource(R.string.export_quality_label),
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                        )
+                                        SectionEyebrow(text = stringResource(R.string.export_quality_label))
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -594,8 +576,12 @@ fun CustomizePanel(
                                         singleLine = true,
                                         shape = RoundedCornerShape(12.dp),
                                         colors = OutlinedTextFieldDefaults.colors(
-                                            focusedContainerColor = MaterialTheme.colorScheme.background,
-                                            unfocusedContainerColor = MaterialTheme.colorScheme.background,
+                                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                            focusedBorderColor = EmberFlame,
+                                            unfocusedBorderColor = Hairline,
+                                            cursorColor = EmberAmber,
+                                            focusedLabelColor = EmberAmber,
                                         ),
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -611,11 +597,7 @@ fun CustomizePanel(
                                         modifier = Modifier.testTag("caption_animation_section"),
                                         verticalArrangement = Arrangement.spacedBy(8.dp),
                                     ) {
-                                        Text(
-                                            text = "Caption Animation",
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                        )
+                                        SectionEyebrow(text = "Caption Animation")
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -642,11 +624,7 @@ fun CustomizePanel(
                                             modifier = Modifier.testTag("text_style_section"),
                                             verticalArrangement = Arrangement.spacedBy(8.dp),
                                         ) {
-                                            Text(
-                                                text = "Text Style",
-                                                style = MaterialTheme.typography.labelLarge,
-                                                color = MaterialTheme.colorScheme.onSurface,
-                                            )
+                                            SectionEyebrow(text = "Text Style")
                                             Row(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
@@ -670,11 +648,7 @@ fun CustomizePanel(
                                             modifier = Modifier.testTag("caption_position_section"),
                                             verticalArrangement = Arrangement.spacedBy(8.dp),
                                         ) {
-                                            Text(
-                                                text = stringResource(R.string.caption_position_label),
-                                                style = MaterialTheme.typography.labelLarge,
-                                                color = MaterialTheme.colorScheme.onSurface,
-                                            )
+                                            SectionEyebrow(text = stringResource(R.string.caption_position_label))
                                             Row(
                                                 modifier = Modifier.fillMaxWidth(),
                                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -818,18 +792,21 @@ private fun GroupTabChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
+    val tabShape = RoundedCornerShape(BideoRadii.tile)
+    Box(
         modifier = modifier
-            .height(48.dp)
-            .clip(RoundedCornerShape(10.dp))
+            .height(44.dp)
+            .clip(tabShape)
+            .background(
+                if (selected) {
+                    Brush.linearGradient(listOf(EmberAmber, EmberFlame, EmberCrimson))
+                } else {
+                    Brush.linearGradient(listOf(Color.Transparent, Color.Transparent))
+                },
+                tabShape,
+            )
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(10.dp),
-        color = if (selected) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            MaterialTheme.colorScheme.surfaceVariant
-        },
-        shadowElevation = if (selected) 2.dp else 0.dp,
+        contentAlignment = Alignment.Center,
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 6.dp),
@@ -850,10 +827,10 @@ private fun GroupTabChip(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium.copy(
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                 ),
                 color = if (selected) {
-                    MaterialTheme.colorScheme.onPrimary
+                    Color(0xFF080A0F)
                 } else {
                     MaterialTheme.colorScheme.onSurfaceVariant
                 },

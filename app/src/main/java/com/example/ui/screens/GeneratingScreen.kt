@@ -41,6 +41,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -51,9 +54,20 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.ui.GenerationStepStatus
 import com.example.ui.VideoCreationState
+import com.example.ui.components.BideoBackdrop
+import com.example.ui.components.BideoCard
+import com.example.ui.components.BideoDivider
+import com.example.ui.components.BideoProgressRail
 import com.example.ui.components.LocalAnimateVisualPreviews
-import com.example.ui.theme.EmeraldDeep
-import com.example.ui.theme.SoftMintBg
+import com.example.ui.theme.AuroraCyan
+import com.example.ui.theme.BideoGradients
+import com.example.ui.theme.BideoRadii
+import com.example.ui.theme.BideoSpace
+import com.example.ui.theme.EmberFlame
+import com.example.ui.theme.EyebrowStyle
+import com.example.ui.theme.MintAccent
+import com.example.ui.theme.MintTint
+import com.example.ui.theme.SoftMintBorder
 import com.example.ui.theme.SoftMintBorder
 
 @Composable
@@ -75,10 +89,15 @@ fun GeneratingScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.surface)
+            .background(MaterialTheme.colorScheme.background)
             .testTag("generating_screen"),
         contentAlignment = Alignment.TopCenter,
     ) {
+        BideoBackdrop(
+            modifier = Modifier.matchParentSize(),
+            emberAlpha = 0.20f,
+            auroraAlpha = 0.14f,
+        )
         Column(
             modifier = Modifier
                 .widthIn(max = 560.dp)
@@ -94,15 +113,23 @@ fun GeneratingScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = stringResource(R.string.generating_screen_title),
-                    style = MaterialTheme.typography.titleLarge.copy(
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 21.sp,
-                    ),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.testTag("generating_header_title"),
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(EmberFlame),
+                    )
+                    Spacer(modifier = Modifier.width(BideoSpace.sm))
+                    Text(
+                        text = stringResource(R.string.generating_screen_title),
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.testTag("generating_header_title"),
+                    )
+                }
                 TextButton(
                     onClick = onCancel,
                     modifier = Modifier
@@ -124,9 +151,8 @@ fun GeneratingScreen(
                 text = stringResource(R.string.creating_video_title),
                 style = MaterialTheme.typography.headlineLarge.copy(
                     fontWeight = FontWeight.Bold,
-                    fontSize = 29.sp,
+                    brush = BideoGradients.EmberSweep,
                 ),
-                color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.testTag("creating_video_heading"),
             )
 
@@ -134,8 +160,8 @@ fun GeneratingScreen(
 
             // Mint green badge: "⚡ Runs safely in background"
             Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = SoftMintBg,
+                shape = RoundedCornerShape(BideoRadii.pill),
+                color = MintTint,
                 border = BorderStroke(1.dp, SoftMintBorder),
                 modifier = Modifier.testTag("background_safe_badge"),
             ) {
@@ -147,16 +173,15 @@ fun GeneratingScreen(
                     Icon(
                         imageVector = Icons.Filled.Bolt,
                         contentDescription = null,
-                        tint = EmeraldDeep,
+                        tint = MintAccent,
                         modifier = Modifier.size(15.dp),
                     )
                     Text(
                         text = stringResource(R.string.runs_safely_in_background),
                         style = MaterialTheme.typography.labelMedium.copy(
                             fontWeight = FontWeight.SemiBold,
-                            fontSize = 13.sp,
                         ),
-                        color = EmeraldDeep,
+                        color = MintAccent,
                     )
                 }
             }
@@ -173,28 +198,33 @@ fun GeneratingScreen(
             Spacer(modifier = Modifier.height(28.dp))
 
             // Percentage + crisp black linear bar + sub-status
-            Text(
-                text = "${state.percent}% completed",
-                style = MaterialTheme.typography.titleSmall.copy(
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 15.sp,
-                ),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.testTag("generation_percent_text"),
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                Text(
+                    text = "${state.percent}% completed",
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 17.sp,
+                    ),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.testTag("generation_percent_text"),
+                )
+                Text(
+                    text = "Rendering in background",
+                    style = EyebrowStyle.copy(fontSize = 9.5.sp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(BideoSpace.sm))
 
-            LinearProgressIndicator(
-                progress = { displayProgress },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(5.dp)
-                    .clip(RoundedCornerShape(999.dp))
-                    .testTag("generation_progress_bar"),
-                color = MaterialTheme.colorScheme.primary,
-                trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                strokeCap = StrokeCap.Round,
+            BideoProgressRail(
+                fraction = displayProgress,
+                height = 8.dp,
+                modifier = Modifier.testTag("generation_progress_bar"),
             )
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -209,19 +239,14 @@ fun GeneratingScreen(
             Spacer(modifier = Modifier.height(28.dp))
 
             // 4-step live checklist card
-            Surface(
+            BideoCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("generation_steps_card"),
-                shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                shadowElevation = 1.dp,
+                contentPadding = BideoSpace.md,
             ) {
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 18.dp, vertical = 6.dp),
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
                     PipelineStepRow(
                         label = stringResource(R.string.step_analyze_script_scenes),
@@ -229,21 +254,21 @@ fun GeneratingScreen(
                         status = state.scriptStatus,
                         tag = "step_analyze_script",
                     )
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 1.dp)
+                    BideoDivider()
                     PipelineStepRow(
                         label = stringResource(R.string.step_generate_voiceover_audio),
                         icon = Icons.Filled.GraphicEq,
                         status = state.voiceoverStatus,
                         tag = "step_generate_voiceover",
                     )
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 1.dp)
+                    BideoDivider()
                     PipelineStepRow(
                         label = stringResource(R.string.step_download_visual_clips),
                         icon = Icons.Filled.Movie,
                         status = state.visualsStatus,
                         tag = "step_download_visuals",
                     )
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 1.dp)
+                    BideoDivider()
                     PipelineStepRow(
                         label = stringResource(R.string.step_rendering),
                         icon = Icons.Filled.VideoSettings,
@@ -272,22 +297,36 @@ private fun PipelineStepRow(
             .testTag(tag),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val circleBg = when (status) {
-            GenerationStepStatus.DONE -> SoftMintBg
-            GenerationStepStatus.IN_PROGRESS -> MaterialTheme.colorScheme.primary
-            GenerationStepStatus.PENDING -> MaterialTheme.colorScheme.surfaceVariant
+        val circleBrush = when (status) {
+            GenerationStepStatus.DONE -> Brush.linearGradient(listOf(MintAccent, AuroraCyan))
+            GenerationStepStatus.IN_PROGRESS -> BideoGradients.EmberSweep
+            GenerationStepStatus.PENDING -> Brush.linearGradient(
+                listOf(MaterialTheme.colorScheme.surfaceContainerLow, MaterialTheme.colorScheme.surfaceContainerLow),
+            )
         }
         val iconTint = when (status) {
-            GenerationStepStatus.DONE -> EmeraldDeep
-            GenerationStepStatus.IN_PROGRESS -> MaterialTheme.colorScheme.onPrimary
+            GenerationStepStatus.DONE, GenerationStepStatus.IN_PROGRESS -> Color(0xFF080A0F)
             GenerationStepStatus.PENDING -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
         }
 
         Box(
             modifier = Modifier
                 .size(40.dp)
+                .then(
+                    if (status == GenerationStepStatus.IN_PROGRESS) {
+                        Modifier.shadow(
+                            elevation = 10.dp,
+                            shape = CircleShape,
+                            clip = false,
+                            ambientColor = EmberFlame.copy(alpha = 0.5f),
+                            spotColor = EmberFlame.copy(alpha = 0.7f),
+                        )
+                    } else {
+                        Modifier
+                    },
+                )
                 .clip(CircleShape)
-                .background(circleBg),
+                .background(circleBrush),
             contentAlignment = Alignment.Center,
         ) {
             Icon(

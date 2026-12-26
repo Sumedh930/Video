@@ -10,6 +10,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -48,12 +49,14 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
@@ -73,6 +76,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -107,7 +112,18 @@ import com.example.diagnostics.BideoDiagnostics
 import com.example.ui.BideoUiState
 import com.example.ui.components.LocalAnimateVisualPreviews
 import com.example.ui.components.QuickReeditSheet
-import com.example.ui.theme.EmeraldAccent
+import com.example.ui.components.BideoBackdrop
+import com.example.ui.components.BideoCard
+import com.example.ui.components.EmberButton
+import com.example.ui.components.bideoFieldColors
+import com.example.ui.theme.BideoGradients
+import com.example.ui.theme.BideoRadii
+import com.example.ui.theme.BideoSpace
+import com.example.ui.theme.EmberAmber
+import com.example.ui.theme.EmberFlame
+import com.example.ui.theme.EmberTint
+import com.example.ui.theme.Hairline
+import com.example.ui.theme.InkCanvas
 import kotlinx.coroutines.delay
 
 private val FEEDBACK_TAGS = listOf(
@@ -369,10 +385,11 @@ fun VideoPreviewScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.surface)
+            .background(MaterialTheme.colorScheme.background)
             .testTag("video_preview_screen"),
         contentAlignment = Alignment.TopCenter,
     ) {
+        BideoBackdrop(modifier = Modifier.matchParentSize(), emberAlpha = 0.12f, auroraAlpha = 0.09f)
         Column(
             modifier = Modifier
                 .widthIn(max = 560.dp)
@@ -387,16 +404,12 @@ fun VideoPreviewScreen(
                     .height(52.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(
+                PreviewChromeButton(
+                    icon = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Back to studio",
                     onClick = onBack,
-                    modifier = Modifier.testTag("preview_back_button"),
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Back to studio",
-                        tint = MaterialTheme.colorScheme.onSurface,
-                    )
-                }
+                    tag = "preview_back_button",
+                )
 
                 Spacer(modifier = Modifier.width(6.dp))
 
@@ -413,29 +426,21 @@ fun VideoPreviewScreen(
                 )
 
                 if (uiState?.canInstantReedit == true) {
-                    IconButton(
+                    PreviewChromeButton(
+                        icon = Icons.Filled.AutoFixHigh,
+                        contentDescription = stringResource(R.string.quick_reedit_cta),
                         onClick = { showQuickReeditSheet = true },
-                        modifier = Modifier.testTag("quick_reedit_button"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.AutoFixHigh,
-                            contentDescription = stringResource(R.string.quick_reedit_cta),
-                            tint = MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
+                        tag = "quick_reedit_button",
+                    )
                 }
 
                 if (onEditScenes != null && video.scenes.isNotEmpty()) {
-                    IconButton(
+                    PreviewChromeButton(
+                        icon = Icons.Filled.EditNote,
+                        contentDescription = "Edit scenes",
                         onClick = onEditScenes,
-                        modifier = Modifier.testTag("edit_video_scenes_button"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.EditNote,
-                            contentDescription = "Edit scenes",
-                            tint = MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
+                        tag = "edit_video_scenes_button",
+                    )
                 }
 
                 IconButton(
@@ -455,16 +460,13 @@ fun VideoPreviewScreen(
                     )
                 }
 
-                IconButton(
+                PreviewChromeButton(
+                    icon = Icons.Filled.Add,
+                    contentDescription = "Create new video",
                     onClick = onCreateNew,
-                    modifier = Modifier.testTag("create_another_button"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Add,
-                        contentDescription = "Create new video",
-                        tint = MaterialTheme.colorScheme.onSurface,
-                    )
-                }
+                    tag = "create_another_button",
+                    accent = true,
+                )
             }
 
             Spacer(modifier = Modifier.height(6.dp))
@@ -474,8 +476,16 @@ fun VideoPreviewScreen(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(Color(0xFF14181F)),
+                    .shadow(
+                        elevation = 26.dp,
+                        shape = RoundedCornerShape(24.dp),
+                        clip = false,
+                        ambientColor = Color.Black.copy(alpha = 0.65f),
+                        spotColor = EmberFlame.copy(alpha = 0.28f),
+                    )
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(Color(0xFF0A0C11))
+                    .border(1.dp, BideoGradients.Hairline, RoundedCornerShape(24.dp)),
                 contentAlignment = Alignment.Center,
             ) {
                 Box(
@@ -678,9 +688,9 @@ fun VideoPreviewScreen(
                                 exoPlayer?.seekTo(target)
                             },
                             colors = SliderDefaults.colors(
-                                thumbColor = EmeraldAccent,
-                                activeTrackColor = EmeraldAccent,
-                                inactiveTrackColor = Color.White.copy(alpha = 0.36f),
+                                thumbColor = EmberAmber,
+                                activeTrackColor = EmberFlame,
+                                inactiveTrackColor = Color.White.copy(alpha = 0.22f),
                             ),
                             modifier = Modifier
                                 .weight(1f)
@@ -703,41 +713,16 @@ fun VideoPreviewScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Button(
+                EmberButton(
                     onClick = onSaveToGallery,
-                    enabled = !isSaving,
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                    ),
+                    label = if (isSaving) "Saving…" else stringResource(R.string.save_short_cta),
+                    icon = Icons.Filled.Download,
+                    loading = isSaving,
+                    height = 52.dp,
                     modifier = Modifier
                         .weight(1f)
-                        .height(52.dp)
                         .testTag("save_video_button"),
-                ) {
-                    if (isSaving) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.onPrimary,
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Filled.Download,
-                            contentDescription = null,
-                            modifier = Modifier.size(19.dp),
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = if (isSaving) "Saving…" else stringResource(R.string.save_short_cta),
-                        style = MaterialTheme.typography.titleSmall.copy(
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 15.sp,
-                        ),
-                    )
-                }
+                )
 
                 if (uiState?.canInstantReedit == true) {
                     OutlinedButton(
@@ -926,7 +911,8 @@ private fun PlayerOverlayPill(
             .clip(RoundedCornerShape(999.dp))
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(999.dp),
-        color = if (active) EmeraldAccent.copy(alpha = 0.88f) else Color.Black.copy(alpha = 0.48f),
+        color = if (active) EmberAmber else Color.Black.copy(alpha = 0.55f),
+        contentColor = if (active) InkCanvas else Color.White,
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 10.dp),
@@ -936,13 +922,13 @@ private fun PlayerOverlayPill(
             Icon(
                 imageVector = icon,
                 contentDescription = label,
-                tint = Color.White,
+                tint = if (active) InkCanvas else Color.White,
                 modifier = Modifier.size(15.dp),
             )
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                color = Color.White,
+                color = if (active) InkCanvas else Color.White,
             )
         }
     }
@@ -974,91 +960,95 @@ private fun VideoFeedbackDialog(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.45f))
+            .background(Color(0xB305070A))
             .clickable(onClick = onDismiss)
             .padding(horizontal = 24.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Surface(
+        BideoCard(
             modifier = Modifier
                 .widthIn(max = 420.dp)
                 .fillMaxWidth()
                 .clickable(enabled = false) {},
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-            shadowElevation = 6.dp,
+            contentPadding = 20.dp,
         ) {
-            Column(
-                modifier = Modifier.padding(22.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+            Text(
+                text = "How did your video turn out?",
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Spacer(modifier = Modifier.height(BideoSpace.xs))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
             ) {
-                Text(
-                    text = "How did your video turn out?",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Center,
-                ) {
-                    for (star in 1..5) {
-                        IconButton(
-                            onClick = { rating = star },
-                            modifier = Modifier.testTag("feedback_star_$star"),
-                        ) {
-                            Icon(
-                                imageVector = if (star <= rating) Icons.Filled.Star else Icons.Outlined.StarOutline,
-                                contentDescription = "$star stars",
-                                tint = if (star <= rating) Color(0xFFF59E0B) else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(28.dp),
+                for (star in 1..5) {
+                    IconButton(
+                        onClick = { rating = star },
+                        modifier = Modifier.testTag("feedback_star_$star"),
+                    ) {
+                        Icon(
+                            imageVector = if (star <= rating) Icons.Filled.Star else Icons.Outlined.StarOutline,
+                            contentDescription = "$star stars",
+                            tint = if (star <= rating) EmberAmber else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(28.dp),
+                        )
+                    }
+                }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(BideoSpace.xs)) {
+                FEEDBACK_TAGS.chunked(2).forEach { rowTags ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(BideoSpace.sm),
+                    ) {
+                        rowTags.forEach { tag ->
+                            val selected = tag in selectedTags
+                            FilterChip(
+                                selected = selected,
+                                onClick = {
+                                    if (selected) selectedTags.remove(tag) else selectedTags.add(tag)
+                                },
+                                label = { Text(tag, style = MaterialTheme.typography.labelMedium) },
+                                shape = RoundedCornerShape(BideoRadii.pill),
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = EmberTint,
+                                    selectedLabelColor = EmberAmber,
+                                ),
+                                border = if (selected) {
+                                    BorderStroke(1.dp, EmberFlame.copy(alpha = 0.6f))
+                                } else {
+                                    BorderStroke(1.dp, Hairline)
+                                },
                             )
                         }
                     }
                 }
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    FEEDBACK_TAGS.chunked(2).forEach { rowTags ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            rowTags.forEach { tag ->
-                                val selected = tag in selectedTags
-                                FilterChip(
-                                    selected = selected,
-                                    onClick = {
-                                        if (selected) selectedTags.remove(tag) else selectedTags.add(tag)
-                                    },
-                                    label = { Text(tag, style = MaterialTheme.typography.labelMedium) },
-                                )
-                            }
-                        }
-                    }
+            }
+            OutlinedTextField(
+                value = note,
+                onValueChange = { note = it.take(240) },
+                placeholder = { Text("Any quick suggestions? (optional)") },
+                maxLines = 3,
+                shape = RoundedCornerShape(BideoRadii.control),
+                colors = bideoFieldColors(),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TextButton(onClick = onDismiss) {
+                    Text("Cancel")
                 }
-                OutlinedTextField(
-                    value = note,
-                    onValueChange = { note = it.take(240) },
-                    placeholder = { Text("Any quick suggestions? (optional)") },
-                    maxLines = 3,
-                    modifier = Modifier.fillMaxWidth(),
+                Spacer(modifier = Modifier.width(BideoSpace.sm))
+                EmberButton(
+                    onClick = { onSubmit(rating, selectedTags.toList(), note.trim()) },
+                    label = "Submit",
+                    height = 44.dp,
+                    modifier = Modifier.testTag("feedback_submit_button"),
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    TextButton(onClick = onDismiss) {
-                        Text("Cancel")
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Button(
-                        onClick = { onSubmit(rating, selectedTags.toList(), note.trim()) },
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.testTag("feedback_submit_button"),
-                    ) {
-                        Text("Submit")
-                    }
-                }
             }
         }
     }
@@ -1075,71 +1065,105 @@ private fun ReportContentDialog(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.45f))
+            .background(Color(0xB305070A))
             .clickable(onClick = onDismiss)
             .padding(horizontal = 24.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Surface(
+        BideoCard(
             modifier = Modifier
                 .widthIn(max = 420.dp)
                 .fillMaxWidth()
                 .clickable(enabled = false) {},
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-            shadowElevation = 6.dp,
+            contentPadding = 20.dp,
         ) {
-            Column(
-                modifier = Modifier.padding(22.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.report_offensive_ai_content),
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    REPORT_REASONS.forEach { reason ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable { selectedReason = reason }
-                                .padding(vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            RadioButton(
-                                selected = selectedReason == reason,
-                                onClick = { selectedReason = reason },
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = reason,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
-                    }
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    TextButton(onClick = onDismiss) {
-                        Text("Cancel")
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Button(
-                        onClick = { onSubmit(selectedReason) },
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.testTag("report_submit_button"),
+            Text(
+                text = stringResource(R.string.report_offensive_ai_content),
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Spacer(modifier = Modifier.height(BideoSpace.xs))
+            Column(verticalArrangement = Arrangement.spacedBy(BideoSpace.hair)) {
+                REPORT_REASONS.forEach { reason ->
+                    val active = selectedReason == reason
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(BideoRadii.control))
+                            .background(if (active) EmberTint else Color.Transparent)
+                            .clickable { selectedReason = reason }
+                            .padding(horizontal = BideoSpace.sm, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("Submit Report")
+                        RadioButton(
+                            selected = active,
+                            onClick = { selectedReason = reason },
+                            colors = RadioButtonDefaults.colors(
+                                selectedColor = EmberAmber,
+                                unselectedColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            ),
+                        )
+                        Spacer(modifier = Modifier.width(BideoSpace.xs))
+                        Text(
+                            text = reason,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (active) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
             }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TextButton(onClick = onDismiss) {
+                    Text("Cancel")
+                }
+                Spacer(modifier = Modifier.width(BideoSpace.sm))
+                EmberButton(
+                    onClick = { onSubmit(selectedReason) },
+                    label = "Submit Report",
+                    height = 44.dp,
+                    modifier = Modifier.testTag("report_submit_button"),
+                )
+            }
         }
+    }
+}
+
+/** Circular header control used across the preview top bar. */
+@Composable
+private fun PreviewChromeButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDescription: String?,
+    onClick: () -> Unit,
+    tag: String,
+    accent: Boolean = false,
+) {
+    val shape = CircleShape
+    Box(
+        modifier = Modifier
+            .size(40.dp)
+            .clip(shape)
+            .background(
+                if (accent) {
+                    Brush.linearGradient(listOf(EmberAmber, EmberFlame))
+                } else {
+                    Brush.linearGradient(listOf(Color(0xFF1A1F2B), Color(0xFF141924)))
+                },
+                shape,
+            )
+            .border(1.dp, BideoGradients.Hairline, shape)
+            .clickable(onClick = onClick)
+            .testTag(tag),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = if (accent) Color(0xFF080A0F) else MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.size(19.dp),
+        )
     }
 }

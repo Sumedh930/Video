@@ -61,6 +61,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.ui.theme.BideoSpace
 import com.example.data.GeneratedVideo
 import com.example.data.MediaDownloadHelper
 import kotlinx.coroutines.delay
@@ -142,16 +143,13 @@ fun VideoPlayerCard(
         }
     }
 
-    Surface(
+    BideoCard(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-        shadowElevation = 1.dp,
+        contentPadding = BideoSpace.md,
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(BideoSpace.md),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -395,37 +393,18 @@ fun VideoPlayerCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Button(
+                EmberButton(
                     onClick = onSaveToGallery,
-                    enabled = !isSaving,
-                    shape = RoundedCornerShape(14.dp),
+                    label = if (isSaving) "Saving…" else "Save Video",
+                    icon = Icons.Filled.Download,
+                    loading = isSaving,
+                    height = 50.dp,
                     modifier = Modifier
                         .weight(1f)
-                        .height(48.dp)
                         .testTag("save_video_button"),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                    ),
-                ) {
-                    if (isSaving) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.onPrimary,
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Filled.Download,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(if (isSaving) "Saving…" else "Save Video")
-                }
+                )
 
-                OutlinedButton(
+                EmberGhostButton(
                     onClick = {
                         runCatching {
                             MediaDownloadHelper.shareVideoUrl(context, video.prompt, video.videoUrl)
@@ -433,41 +412,25 @@ fun VideoPlayerCard(
                             onShareError("Unable to share video right now.")
                         }
                     },
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    label = "Share",
+                    icon = Icons.Filled.Share,
+                    height = 50.dp,
                     modifier = Modifier
                         .weight(1f)
-                        .height(48.dp)
                         .testTag("share_video_button"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Share,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Share")
-                }
+                )
             }
 
             if (onEditScenes != null && video.scenes.isNotEmpty()) {
-                OutlinedButton(
+                EmberGhostButton(
                     onClick = onEditScenes,
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    label = "Edit Scenes & Re-create",
+                    icon = Icons.Filled.EditNote,
+                    height = 50.dp,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp)
                         .testTag("edit_video_scenes_button"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.EditNote,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Edit Scenes & Re-create")
-                }
+                )
             }
         }
     }

@@ -40,9 +40,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         BideoDiagnostics.install(this)
         configureAppCheck(this, intent)
+        // Bideo is a dark studio surface, so the system bars carry light icons over the obsidian canvas.
         enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
+            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
         setContent {
             BideoTheme {
