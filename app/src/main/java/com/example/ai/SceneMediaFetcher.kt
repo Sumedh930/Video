@@ -3,6 +3,7 @@ package com.example.ai
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Log
+import com.example.diagnostics.BideoDiagnostics
 import com.example.data.EditableScene
 import com.example.data.VideoStyle
 import com.google.firebase.Firebase
@@ -44,6 +45,9 @@ private const val AI_IMAGE_TIMEOUT_MS = 60_000L
 private const val MAX_BITMAP_EDGE = 1440
 private const val MIN_PHOTO_EDGE = 420
 private const val STRONG_MATCH_SCORE_THRESHOLD = 48
+
+// Anything that fails the subject-relevance gate is parked far below every real threshold.
+private const val OFF_TOPIC_MEDIA_SCORE = -100
 private const val STRONG_VIDEO_MATCH_THRESHOLD = 45
 private const val MAX_VIDEO_CLIP_BYTES = 12L * 1024L * 1024L
 
@@ -602,8 +606,10 @@ class SceneMediaFetcher {
         val preferArtistic = style == VideoStyle.STORYBOOK || style == VideoStyle.NOIR
 
         val pooledCandidates = mutableListOf<PhotoCandidate>()
+        val searchQueries = queries.take(4)
+        var bestRejectedScore = Int.MIN_VALUE
 
-        for ((queryIdx, query) in queries.take(3).withIndex()) {
+        for ((queryIdx, query) in searchQueries.withIndex()) {
             currentCoroutineContext().ensureActive()
             val batch = fetchAllProvidersInParallel(
                 query = query,
@@ -629,11 +635,26 @@ class SceneMediaFetcher {
 
             // If we already have a high-confidence visual match (or exhausted queries), try downloading top ranked!
             val shouldAttemptDownload = topScore >= STRONG_MATCH_SCORE_THRESHOLD ||
-                queryIdx == queries.take(3).lastIndex ||
+                queryIdx == searchQueries.lastIndex ||
                 rankedNow.size >= 12
+            if (topScore > bestRejectedScore) bestRejectedScore = topScore
 
             if (shouldAttemptDownload && rankedNow.isNotEmpty()) {
                 for (candidate in rankedNow.take(8)) {
+                    // Ranking is score-descending, so the first sub-threshold candidate means every
+                    // later one is worse: stop instead of accepting an unrelated picture. A clean
+                    // themed backdrop always beats a stock photo that has nothing to do with the
+                    // narration, which is where "the visuals don't match" complaints come from.
+                    val candidateScore = scorePhotoCandidate(
+                        candidate = candidate,
+                        queryTokens = primaryTokens,
+                        contextTokens = contextTokens,
+                        wantPortrait = isPortrait,
+                        exactPhrases = exactPhrases,
+                    )
+                    if (candidateScore < STRONG_MATCH_SCORE_THRESHOLD) break
+                    bestRejectedScore = max(bestRejectedScore, candidateScore)
+
                     val bitmap = downloadDecodedBitmap(candidate.url)
                     if (bitmap != null && bitmap.width >= MIN_PHOTO_EDGE && bitmap.height >= MIN_PHOTO_EDGE) {
                         usedUrls.add(candidate.url)
@@ -641,13 +662,24 @@ class SceneMediaFetcher {
                         if (fp.isNotBlank()) usedFingerprints.add(fp)
                         Log.d(
                             TAG,
-                            "Matched scene '$keyword' via ${candidate.source} (${bitmap.width}x${bitmap.height})",
+                            "Matched scene '$keyword' via ${candidate.source} " +
+                                "(score=$candidateScore, ${bitmap.width}x${bitmap.height})",
                         )
                         return bitmap
                     }
                 }
             }
         }
+
+        // Nothing in the pooled stock results was actually about the spoken subject. Falling back to
+        // the scene's generated artwork / themed backdrop is deliberate: an unrelated photo reads as
+        // a broken video, a clean backdrop does not.
+        BideoDiagnostics.record(
+            "VisualMatch",
+            if (pooledCandidates.isEmpty()) "No media candidates found" else "No candidate passed the relevance floor",
+            "keyword='$keyword' pooled=${pooledCandidates.size} bestScore=$bestRejectedScore " +
+                "threshold=$STRONG_MATCH_SCORE_THRESHOLD queries=${searchQueries.size}",
+        )
         return null
     }
 
@@ -887,6 +919,15 @@ class SceneMediaFetcher {
                     fp.isNotBlank() && fp in usedFingerprints
                 }
                 .filterNot { isJunkMediaCandidate(it) }
+                .filter { candidate ->
+                    passesSubjectRelevanceGate(
+                        title = candidate.title,
+                        tags = candidate.tags,
+                        url = candidate.url,
+                        queryTokens = queryTokens,
+                        exactPhrases = exactPhrases,
+                    )
+                }
                 .distinctBy { it.url }
                 .sortedByDescending { candidate ->
                     scorePhotoCandidate(candidate, queryTokens, contextTokens, wantPortrait, exactPhrases)
@@ -901,6 +942,19 @@ class SceneMediaFetcher {
             wantPortrait: Boolean,
             exactPhrases: List<String> = emptyList(),
         ): Int {
+            // Orientation, resolution and source quality are only worth anything once the candidate is
+            // actually about the spoken subject; otherwise an unrelated 4K photo outscored the topic.
+            if (!passesSubjectRelevanceGate(
+                    title = candidate.title,
+                    tags = candidate.tags,
+                    url = candidate.url,
+                    queryTokens = queryTokens,
+                    exactPhrases = exactPhrases,
+                )
+            ) {
+                return OFF_TOPIC_MEDIA_SCORE
+            }
+
             var score = 0
             val titleLower = candidate.title.lowercase()
             val tagsLower = candidate.tags.joinToString(" ").lowercase()
@@ -992,11 +1046,30 @@ class SceneMediaFetcher {
             candidate: VideoClipCandidate,
             queryTokens: List<String>,
             exactPhrases: List<String> = emptyList(),
+        ): Boolean = passesSubjectRelevanceGate(
+            title = candidate.title,
+            tags = candidate.tags,
+            url = candidate.url,
+            queryTokens = queryTokens,
+            exactPhrases = exactPhrases,
+        )
+
+        /**
+         * Shared subject-relevance gate used by both photos and video clips. An unrelated HD clip
+         * used to outscore the actual topic of a scene, so anything that does not name the spoken
+         * subject (or an exact entity phrase) is dropped before any scoring happens.
+         */
+        internal fun passesSubjectRelevanceGate(
+            title: String,
+            tags: List<String>,
+            url: String,
+            queryTokens: List<String>,
+            exactPhrases: List<String> = emptyList(),
         ): Boolean {
             if (queryTokens.isEmpty()) return false
-            val titleLower = candidate.title.lowercase()
-            val tagsLower = candidate.tags.joinToString(" ").lowercase()
-            val urlSlugLower = candidate.url.lowercase().replace(Regex("[^a-z0-9]"), " ")
+            val titleLower = title.lowercase()
+            val tagsLower = tags.joinToString(" ").lowercase()
+            val urlSlugLower = url.lowercase().replace(Regex("[^a-z0-9]"), " ")
             val normalizedAll = "$titleLower $tagsLower $urlSlugLower".replace(Regex("\\s+"), " ")
 
             // Exact multi-word subject phrase match (e.g. "iron man", "doctor doom") immediately passes

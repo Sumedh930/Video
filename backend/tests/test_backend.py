@@ -184,3 +184,44 @@ def test_default_editing_style_differs_per_genre() -> None:
         backend._default_editing_style_for_genre("action").transition_type
         != backend._default_editing_style_for_genre("cartoon").transition_type
     )
+
+
+# ---------------------------------------------------------------------------
+# Visual relevance gate for stock imagery
+# ---------------------------------------------------------------------------
+
+
+def _image(url: str, title: str, tags: list[str], width: int = 1080, height: int = 1620, source: str = "unsplash"):
+    return backend.ImageCandidate(url=url, title=title, tags=tags, width=width, height=height, source=source)
+
+
+def test_image_scoring_rejects_unrelated_high_resolution_photo() -> None:
+    tokens = backend._extract_visual_tokens("golden temple sunset water")
+    phrases = backend._build_exact_phrases(["golden temple sunset water"])
+    unrelated = _image(
+        "https://images.unsplash.com/photo-city.jpg",
+        "Busy city street with crowds at rush hour",
+        ["city", "street", "crowd"],
+        width=2160,
+        height=3840,
+    )
+    assert backend._score_image_candidate(unrelated, tokens, [], True, phrases) is None
+
+
+def test_image_scoring_accepts_multi_noun_match_and_blocks_generic_only_hits() -> None:
+    tokens = backend._extract_visual_tokens("golden temple sunset water")
+    phrases = backend._build_exact_phrases(["golden temple sunset water"])
+    on_topic = _image(
+        "https://images.unsplash.com/photo-temple.jpg",
+        "Golden temple reflection in calm sunset water",
+        ["golden", "temple", "sunset", "water"],
+    )
+    score = backend._score_image_candidate(on_topic, tokens, [], True, phrases)
+    assert score is not None and score >= 48
+
+    generic_only = _image(
+        "https://images.example.org/water-bottle.jpg",
+        "Cold water bottle on a studio table",
+        ["water", "drink"],
+    )
+    assert backend._score_image_candidate(generic_only, tokens, [], True, phrases) is None

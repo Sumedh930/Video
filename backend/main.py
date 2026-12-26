@@ -2553,6 +2553,7 @@ def _score_image_candidate(
     primary_tokens: List[str],
     secondary_tokens: List[str],
     want_portrait: bool,
+    exact_phrases: Optional[List[str]] = None,
 ) -> Optional[int]:
     if _is_blocked_image_url(cand.url):
         return None
@@ -2563,6 +2564,11 @@ def _score_image_candidate(
     url_l = cand.url.lower()
     combined = f"{title_l} {tags_l} {url_l}"
     if REJECTED_MEDIA_REGEX.search(combined):
+        return None
+    # Orientation, resolution and source quality only mean something once the picture is actually
+    # about the spoken subject; without this the bonuses alone pushed unrelated stock photos past the
+    # acceptance threshold, which is what "the visuals don't match" reports come from.
+    if not _passes_video_relevance_gate(combined, primary_tokens, exact_phrases or []):
         return None
 
     score = 0
@@ -2676,6 +2682,7 @@ async def _fetch_best_multisource_image(
     ][:8]
 
     pooled = await _gather_multisource_candidates(client, clean_queries[0], aspect_ratio)
+    image_exact_phrases = _build_exact_phrases(clean_queries[:2])
 
     def _rank_pool(items: List[ImageCandidate]) -> List[Tuple[int, ImageCandidate]]:
         seen_urls: set[str] = set()
@@ -2689,7 +2696,9 @@ async def _fetch_best_multisource_image(
             fp = _title_fingerprint(cand.title)
             if fp and used_fingerprints is not None and fp in used_fingerprints:
                 continue
-            sc = _score_image_candidate(cand, primary_tokens, secondary_tokens, want_portrait)
+            sc = _score_image_candidate(
+                cand, primary_tokens, secondary_tokens, want_portrait, image_exact_phrases
+            )
             if sc is not None:
                 scored.append((sc, cand))
         scored.sort(key=lambda pair: pair[0], reverse=True)
