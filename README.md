@@ -115,6 +115,7 @@ curl http://127.0.0.1:8000/health
 ```
 
 Full deployment guide (systemd, Nginx, tuning, curl examples): [backend/README.md](backend/README.md).
+Running it for $0 on a permanently-free tier: [docs/FREE-STACK.md](docs/FREE-STACK.md).
 
 ### 2. Android app
 
