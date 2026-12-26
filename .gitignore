@@ -18,6 +18,9 @@ local.properties
 debug.keystore
 .android-preview/
 
+# Voice pack staging cache (weights are fetched at build time, never committed)
+.voice-cache/
+
 # Backend runtime artifacts
 __pycache__/
 *.py[cod]

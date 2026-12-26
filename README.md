@@ -11,7 +11,7 @@ The app ships **two rendering pipelines** and picks between them automatically:
 
 | Pipeline | When it runs | What it uses |
 | --- | --- | --- |
-| **On-device** | Default — no backend configured | Firebase AI Logic (Gemini) via App Check, multi-source media fetchers, offline Kokoro-82M TTS through sherpa-onnx, Media3 muxer |
+| **On-device** | Default — no backend configured | Firebase AI Logic (Gemini) via App Check, multi-source media fetchers, **bundled Supertonic 3 TTS** through sherpa-onnx, Media3 muxer |
 | **Server** | `BACKEND_BASE_URL` is set | The FastAPI backend in [`backend/`](backend) — Gemini script + imagery, Edge-TTS / Chatterbox / Kokoro voices, FFmpeg render |
 
 ---
@@ -35,7 +35,10 @@ The app ships **two rendering pipelines** and picks between them automatically:
 **Audio**
 - Background music moods (Cinematic, Lo-Fi, Upbeat) with independent music / SFX volume sliders
 - Procedural SFX layer (whooshes, hits, pops) on scene beats
-- Offline unlimited voice pack: Kokoro-82M downloaded once (~132 MB), runs fully on-device with no API quota
+- **Built-in studio voice — nothing to download after install.** Supertonic 3 INT8 (~139 MB of weights)
+  is packaged inside the APK and runs fully on-device through sherpa-onnx: no API key, no quota, no
+  network. Hindi, Hinglish and English, with 5 gender-locked personas
+  (`app/src/main/java/com/example/ai/OfflineSupertonicTtsEngine.kt`)
 
 **Reliability**
 - Generation runs in a foreground service, so it survives minimising the app or locking the screen
@@ -57,7 +60,7 @@ The app ships **two rendering pipelines** and picks between them automatically:
 │  ai/  ├─ AiStoryService            (Gemini script + storyboard)                 │
 │       ├─ SceneMediaFetcher + MultiSource{Video,Media}Providers                  │
 │       │    (Pexels · Pixabay · Unsplash · Coverr · Wikimedia · DDG images)      │
-│       ├─ VoiceoverSynthesizer ─ OfflineKokoroTtsEngine (sherpa-onnx)            │
+│       ├─ VoiceoverSynthesizer ─ OfflineSupertonicTtsEngine (sherpa-onnx)         │
 │       ├─ ProBgmEngine · ProSfxEngine · StudioAudioMixer                         │
 │       ├─ AnimatedCaptionEngine · SceneFramePainter                              │
 │       └─ OnDeviceMp4Renderer (MediaCodec + media3-muxer)                        │
@@ -117,6 +120,9 @@ curl http://127.0.0.1:8000/health
 Full deployment guide (systemd, Nginx, tuning, curl examples): [backend/README.md](backend/README.md).
 Running it for $0 on a permanently-free tier: [docs/FREE-STACK.md](docs/FREE-STACK.md).
 
+The on-device pipeline needs no backend at all: script and storyboard come from Gemini, the voice is
+bundled in the APK, and media comes from the free stock providers.
+
 ### 2. Android app
 
 ```bash
@@ -129,6 +135,16 @@ keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androi
 
 ./gradlew assembleDebug          # APK → app/build/outputs/apk/debug/app-debug.apk
 ./gradlew installDebug           # to a connected device or emulator
+```
+
+`assembleDebug` first runs `:app:fetchSupertonicVoiceAssets`, which downloads the pinned Supertonic 3
+INT8 weights from Hugging Face, verifies every file against its SHA-256 and stages them into
+`assets/voices/supertonic3/`. The weights are never committed; they are cached in `.voice-cache/`
+(gitignored) so rebuilds stay offline. The debug APK is therefore ~310 MB — that is the voice, not
+the code. To build without it (fast CI passes, UI work) use:
+
+```bash
+./gradlew assembleDebug -PskipVoiceAssets=true   # the app reports the voice as missing
 ```
 
 `debug.keystore` is gitignored and only used for debug builds. Release builds read
@@ -213,6 +229,22 @@ cd backend && pip install -r requirements-dev.txt && pytest
 
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs the backend test suite and a debug
 APK build on every push and pull request, and uploads the APK as a build artifact.
+
+---
+
+## Third-party voice model
+
+| | |
+| --- | --- |
+| Model | [Supertonic 3 (INT8 ONNX)](https://huggingface.co/csukuangfj2/sherpa-onnx-supertonic-3-tts-int8-2026-05-11) |
+| Pinned revision | `cca5a0e6c96e1d2c720986bf7e75fcc81dee3ae4` |
+| Runtime | [k2-fsa/sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache 2.0) |
+| Licence | MIT (ONNX conversion, © 2025 Supertone Inc.) on top of the original **OpenRAIL-M** weights |
+| Attribution | Shipped in the APK at `assets/voices/supertonic3/LICENSE` |
+
+The weights are MIT/OpenRAIL-M, so bundling them in an installed app is permitted; OpenRAIL-M adds
+usage restrictions on the model itself (no illegal, harmful or deceptive use). Before monetising the
+voice, re-check `https://github.com/supertone-inc/supertonic` for the current terms.
 
 ---
 

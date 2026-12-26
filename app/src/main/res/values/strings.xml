@@ -58,17 +58,17 @@
     <string name="voice_quality_label">Voice Quality</string>
     <string name="voice_delivery_label">Voice Mood</string>
     <string name="voice_engine_studio_pro">Cloud Backup</string>
-    <string name="voice_engine_open_source">Open-Source</string>
+    <string name="voice_engine_open_source">Built-in Voice</string>
     <string name="error_details_cta">Details</string>
     <string name="diagnostics_title">Diagnostic Log</string>
     <string name="diagnostics_copy_cta">Copy</string>
     <string name="diagnostics_clear_cta">Clear</string>
     <string name="diagnostics_close_cta">Close</string>
     <string name="diagnostics_copied_msg">Diagnostic log copied</string>
-    <string name="offline_voice_title">Offline Unlimited Voice (Kokoro-82M)</string>
-    <string name="offline_voice_subtitle_not_installed">Download once (~132 MB) · 0 API · Forever unlimited</string>
-    <string name="offline_voice_subtitle_ready">Ready · %1$d MB · 100%% offline &amp; unlimited</string>
-    <string name="offline_voice_subtitle_installing">Unpacking voice models…</string>
-    <string name="offline_voice_download_cta">Download</string>
-    <string name="offline_voice_remove_cta">Remove</string>
+    <string name="offline_voice_title">Built-in Studio Voice</string>
+    <string name="offline_voice_subtitle_bundled">Included in the app · no download, no API key</string>
+    <string name="offline_voice_subtitle_preparing">Starting the built-in voice… %1$d%% (%2$d / %3$d MB)</string>
+    <string name="offline_voice_subtitle_ready">Ready · %1$d MB on-device · unlimited &amp; offline</string>
+    <string name="offline_voice_subtitle_missing">This build skipped the voice pack (-PskipVoiceAssets)</string>
+    <string name="offline_voice_retry_cta">Retry</string>
 </resources>

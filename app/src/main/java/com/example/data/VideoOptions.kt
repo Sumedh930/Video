@@ -336,7 +336,7 @@ enum class VoiceEngineMode(
     val label: String,
     val shortHint: String,
 ) {
-    OPEN_SOURCE("open_source", "Open-Source", "Indic Parler · Kokoro"),
+    OPEN_SOURCE("open_source", "Built-in Voice", "On-device · Unlimited"),
     STUDIO_PRO("studio_pro", "Cloud Backup", "Backup AI voice");
 
     companion object {

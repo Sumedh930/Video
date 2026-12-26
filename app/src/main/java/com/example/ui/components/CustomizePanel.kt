@@ -29,7 +29,6 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AutoAwesomeMotion
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.GraphicEq
@@ -108,7 +107,7 @@ fun CustomizePanel(
     previewingVoicePersona: VoicePersona?,
     isVoicePreviewLoading: Boolean,
     readyPreviewPersonas: Set<VoicePersona> = emptySet(),
-    offlineVoicePackState: OfflineVoicePackState = OfflineVoicePackState.NotInstalled,
+    offlineVoicePackState: OfflineVoicePackState = OfflineVoicePackState.Bundled,
     selectedVoicePace: VoicePace,
     selectedVideoLength: VideoLength,
     exportQuality: ExportQuality = ExportQuality.STANDARD,
@@ -124,9 +123,7 @@ fun CustomizePanel(
     onVoiceEngineModeSelect: (VoiceEngineMode) -> Unit = {},
     onVoiceEmotionSelect: (VoiceEmotion) -> Unit = {},
     onVoicePreviewToggle: (VoicePersona) -> Unit,
-    onDownloadOfflineVoicePack: () -> Unit = {},
-    onCancelOfflineVoicePackDownload: () -> Unit = {},
-    onRemoveOfflineVoicePack: () -> Unit = {},
+    onRetryOfflineVoicePack: () -> Unit = {},
     onBackgroundMusicSelect: (BackgroundMusicMood) -> Unit,
     onMusicVolumeChange: (Float) -> Unit = {},
     onSfxEnabledChange: (Boolean) -> Unit = {},
@@ -313,9 +310,7 @@ fun CustomizePanel(
                                         if (selectedVoiceEngineMode == VoiceEngineMode.OPEN_SOURCE) {
                                             OfflineVoicePackCard(
                                                 state = offlineVoicePackState,
-                                                onDownload = onDownloadOfflineVoicePack,
-                                                onCancel = onCancelOfflineVoicePackDownload,
-                                                onRemove = onRemoveOfflineVoicePack,
+                                                onRetry = onRetryOfflineVoicePack,
                                             )
                                         }
                                     }
@@ -710,10 +705,11 @@ fun CustomizePanel(
 @Composable
 private fun OfflineVoicePackCard(
     state: OfflineVoicePackState,
-    onDownload: () -> Unit,
-    onCancel: () -> Unit,
-    onRemove: () -> Unit,
+    onRetry: () -> Unit = {},
 ) {
+    // The voice pack is no longer an add-on the user has to fetch: it is part of the installed app.
+    // The card therefore reports status, and only offers an action when preparation failed.
+    val settled = state is OfflineVoicePackState.Ready || state is OfflineVoicePackState.Bundled
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -722,7 +718,7 @@ private fun OfflineVoicePackCard(
         color = MaterialTheme.colorScheme.background,
         border = BorderStroke(
             width = 1.dp,
-            color = if (state is OfflineVoicePackState.Ready) {
+            color = if (settled) {
                 MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
             } else {
                 MaterialTheme.colorScheme.outline
@@ -746,16 +742,12 @@ private fun OfflineVoicePackCard(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Icon(
-                        imageVector = if (state is OfflineVoicePackState.Ready) {
-                            Icons.Filled.CheckCircle
-                        } else {
-                            Icons.Filled.Download
-                        },
+                        imageVector = if (settled) Icons.Filled.CheckCircle else Icons.Filled.GraphicEq,
                         contentDescription = null,
-                        tint = if (state is OfflineVoicePackState.Ready) {
-                            MaterialTheme.colorScheme.primary
+                        tint = if (state is OfflineVoicePackState.Error) {
+                            MaterialTheme.colorScheme.error
                         } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
+                            MaterialTheme.colorScheme.primary
                         },
                         modifier = Modifier.size(20.dp),
                     )
@@ -768,14 +760,19 @@ private fun OfflineVoicePackCard(
                             overflow = TextOverflow.Ellipsis,
                         )
                         val subtitle = when (state) {
-                            OfflineVoicePackState.NotInstalled ->
-                                stringResource(R.string.offline_voice_subtitle_not_installed)
-                            is OfflineVoicePackState.Downloading ->
-                                "${state.percent}% · ${state.downloadedMb} / ${state.totalMb} MB"
-                            OfflineVoicePackState.Installing ->
-                                stringResource(R.string.offline_voice_subtitle_installing)
+                            OfflineVoicePackState.Bundled ->
+                                stringResource(R.string.offline_voice_subtitle_bundled)
+                            is OfflineVoicePackState.Preparing ->
+                                stringResource(
+                                    R.string.offline_voice_subtitle_preparing,
+                                    state.percent,
+                                    state.preparedMb,
+                                    state.totalMb,
+                                )
                             is OfflineVoicePackState.Ready ->
                                 stringResource(R.string.offline_voice_subtitle_ready, state.sizeMb)
+                            OfflineVoicePackState.Missing ->
+                                stringResource(R.string.offline_voice_subtitle_missing)
                             is OfflineVoicePackState.Error -> state.message
                         }
                         Text(
@@ -783,7 +780,6 @@ private fun OfflineVoicePackCard(
                             style = MaterialTheme.typography.bodySmall,
                             color = when (state) {
                                 is OfflineVoicePackState.Error -> MaterialTheme.colorScheme.error
-                                is OfflineVoicePackState.Ready -> MaterialTheme.colorScheme.primary
                                 else -> MaterialTheme.colorScheme.onSurfaceVariant
                             },
                             maxLines = 2,
@@ -791,74 +787,24 @@ private fun OfflineVoicePackCard(
                         )
                     }
                 }
-                Spacer(modifier = Modifier.width(6.dp))
-                when (state) {
-                    OfflineVoicePackState.NotInstalled,
-                    is OfflineVoicePackState.Error -> {
-                        Surface(
-                            modifier = Modifier
-                                .height(48.dp)
-                                .clip(RoundedCornerShape(999.dp))
-                                .clickable(onClick = onDownload)
-                                .testTag("offline_voice_download_button"),
-                            shape = RoundedCornerShape(999.dp),
-                            color = MaterialTheme.colorScheme.primary,
-                        ) {
-                            Box(
-                                modifier = Modifier.padding(horizontal = 14.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.offline_voice_download_cta),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.onPrimary,
-                                )
-                            }
-                        }
-                    }
-                    is OfflineVoicePackState.Downloading -> {
-                        TextButton(
-                            onClick = onCancel,
-                            modifier = Modifier.testTag("offline_voice_cancel_button"),
-                        ) {
-                            Text(text = stringResource(R.string.cancel_cta))
-                        }
-                    }
-                    OfflineVoicePackState.Installing -> Unit
-                    is OfflineVoicePackState.Ready -> {
-                        IconButton(
-                            onClick = onRemove,
-                            modifier = Modifier.testTag("offline_voice_remove_button"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.DeleteOutline,
-                                contentDescription = stringResource(R.string.offline_voice_remove_cta),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
+                if (state is OfflineVoicePackState.Error) {
+                    Spacer(modifier = Modifier.width(6.dp))
+                    TextButton(
+                        onClick = onRetry,
+                        modifier = Modifier.testTag("offline_voice_retry_button"),
+                    ) {
+                        Text(text = stringResource(R.string.offline_voice_retry_cta))
                     }
                 }
             }
-            when (state) {
-                is OfflineVoicePackState.Downloading -> {
-                    LinearProgressIndicator(
-                        progress = { (state.percent / 100f).coerceIn(0f, 1f) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(6.dp)
-                            .clip(RoundedCornerShape(999.dp)),
-                    )
-                }
-                OfflineVoicePackState.Installing -> {
-                    LinearProgressIndicator(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(6.dp)
-                            .clip(RoundedCornerShape(999.dp)),
-                    )
-                }
-                else -> Unit
+            if (state is OfflineVoicePackState.Preparing) {
+                LinearProgressIndicator(
+                    progress = { (state.percent / 100f).coerceIn(0f, 1f) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(999.dp)),
+                )
             }
         }
     }

@@ -79,9 +79,10 @@ class VoiceoverSynthesizer(private val context: Context) {
     private var activePreviewTrack: AudioTrack? = null
 
     private val openSourceTtsClient = OpenSourceStudioTtsClient(context.applicationContext.cacheDir)
-    val offlineKokoro = OfflineKokoroTtsEngine(context.applicationContext)
+    /** On-device Supertonic 3 studio voice: unlimited, offline, already inside the installed APK. */
+    val offlineVoice = OfflineSupertonicTtsEngine(context.applicationContext)
     val offlineVoicePackState: kotlinx.coroutines.flow.StateFlow<OfflineVoicePackState>
-        get() = offlineKokoro.packState
+        get() = offlineVoice.packState
     private val previewCache = mutableMapOf<String, SynthesizedAudioClip>()
     private val previewDiskDir: File
         get() = File(context.applicationContext.filesDir, "voice_previews").apply { mkdirs() }
@@ -180,8 +181,8 @@ class VoiceoverSynthesizer(private val context: Context) {
         }
 
         if (engineMode == VoiceEngineMode.OPEN_SOURCE) {
-            if (offlineKokoro.isInstalled()) {
-                val localClips = offlineKokoro.synthesizeScenes(
+            if (offlineVoice.isInstalled() || offlineVoice.isBundled()) {
+                val localClips = offlineVoice.synthesizeScenes(
                     sceneTexts = cleanedScenes,
                     language = effectiveAudioLanguage,
                     persona = persona,
@@ -189,13 +190,13 @@ class VoiceoverSynthesizer(private val context: Context) {
                     emotion = emotion,
                 )
                 if (localClips != null && localClips.size == cleanedScenes.size) {
-                    Log.i(TAG, "Synthesized ${localClips.size} scenes via 100% OFFLINE Unlimited Kokoro-82M (${persona.genderLabel}/${persona.apiValue})")
+                    Log.i(TAG, "Synthesized ${localClips.size} scenes on-device with Supertonic 3 (${persona.genderLabel}/${persona.apiValue})")
                     return@withContext localClips
                 }
-                Log.w(TAG, "Offline Kokoro returned null; falling back to Open-Source Spaces")
+                Log.w(TAG, "On-device voice returned null; falling back to Open-Source Spaces")
                 BideoDiagnostics.record(
                     "Voiceover",
-                    "Offline Kokoro failed; trying Open-Source Spaces",
+                    "On-device voice failed; trying Open-Source Spaces",
                     "persona=${persona.apiValue} gender=${persona.genderLabel}",
                 )
             }
@@ -393,9 +394,9 @@ class VoiceoverSynthesizer(private val context: Context) {
             isContinuousScript = false,
         )
 
-        suspend fun tryOfflineKokoroPreview(): SynthesizedAudioClip? {
-            if (!offlineKokoro.isInstalled()) return null
-            return offlineKokoro.synthesizeLine(
+        suspend fun tryOnDeviceVoicePreview(): SynthesizedAudioClip? {
+            if (!offlineVoice.ensureInstalled()) return null
+            return offlineVoice.synthesizeLine(
                 text = line,
                 language = effectiveAudioLanguage,
                 persona = persona,
@@ -419,7 +420,7 @@ class VoiceoverSynthesizer(private val context: Context) {
 
         var fromPrimaryEngine = false
         val previewClip = if (engineMode == VoiceEngineMode.OPEN_SOURCE) {
-            val localClip = tryOfflineKokoroPreview()
+            val localClip = tryOnDeviceVoicePreview()
             if (localClip != null) {
                 fromPrimaryEngine = true
                 localClip
@@ -438,7 +439,7 @@ class VoiceoverSynthesizer(private val context: Context) {
                 fromPrimaryEngine = true
                 cloudClip
             } else {
-                tryOfflineKokoroPreview() ?: tryOpenSourcePreview()
+                tryOnDeviceVoicePreview() ?: tryOpenSourcePreview()
             }
         }
         if (previewClip != null) {

@@ -32,6 +32,13 @@ import kotlin.math.sin
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class AnimationAndTextStyleTest {
+    // Language codes the bundled Supertonic 3 checkpoint accepts (from its model vocabulary).
+    private val SUPERTONIC_SUPPORTED_LANGS = setOf(
+        "en", "ko", "ja", "ar", "bg", "cs", "da", "de", "el", "es", "et", "fi", "fr", "hi",
+        "hr", "hu", "id", "it", "lt", "lv", "nl", "pl", "pt", "ro", "ru", "sk", "sl", "sv",
+        "tr", "uk", "vi", "na",
+    )
+
 
     @Test
     fun sceneAnimationAndTextFontStyle_roundTripApiValues() {
@@ -345,10 +352,63 @@ class AnimationAndTextStyleTest {
             usedFingerprints = usedFp,
         )
 
-        assertEquals(2, ranked.size)
+        // Only the photo that actually names the spoken subject survives: blocked hosts, the
+        // cross-scene duplicate and the 1-of-4 partial match are all rejected by the gate.
+        assertEquals(listOf("https://images.unsplash.com/photo-golden-temple-sunset.jpg"), ranked.map { it.url })
         assertFalse(ranked.any { "shutterstock" in it.url || "ytimg" in it.url || "plus.unsplash" in it.url })
         assertFalse(ranked.any { "duplicate-temple" in it.url })
-        assertEquals("https://images.unsplash.com/photo-golden-temple-sunset.jpg", ranked.first().url)
+        assertFalse(ranked.any { "sunset-only" in it.url })
+    }
+
+    @Test
+    fun sceneMediaFetcher_offTopicHdPhotosLoseToRelevanceGate() {
+        val tokens = SceneMediaFetcher.extractSearchTokens("golden temple sunset water")
+        val exact = SceneMediaFetcher.buildExactPhrases("golden temple sunset", "golden temple")
+
+        // 1. A portrait, 4K, Unsplash photo that never mentions the subject is still off-topic.
+        val unrelated = PhotoCandidate(
+            url = "https://images.unsplash.com/photo-generic-city.jpg",
+            title = "Busy city street with crowds at rush hour",
+            tags = listOf("city", "street", "crowd", "traffic"),
+            width = 2160,
+            height = 3840,
+            source = "unsplash",
+        )
+        assertFalse(SceneMediaFetcher.passesSubjectRelevanceGate(unrelated.title, unrelated.tags, unrelated.url, tokens, exact))
+        assertEquals(-100, SceneMediaFetcher.scorePhotoCandidate(unrelated, tokens, emptyList(), true, exact))
+
+        // 2. Generic-word-only hits must not hijack a specific subject ("iron man" vs a gym clip).
+        val specificTokens = SceneMediaFetcher.extractSearchTokens("iron man doom armor")
+        val generic = PhotoCandidate(
+            url = "https://images.example.org/steel-press.jpg",
+            title = "Steel press machine in an iron works factory",
+            tags = listOf("iron", "steel", "machine"),
+            width = 1080,
+            height = 1620,
+            source = "bing",
+        )
+        val genericPhrases = SceneMediaFetcher.buildExactPhrases("iron man doom armor", "iron man")
+        assertFalse(
+            "Matching only the generic word 'iron' must not pass the 'iron man' gate",
+            SceneMediaFetcher.passesSubjectRelevanceGate(generic.title, generic.tags, generic.url, specificTokens, genericPhrases),
+        )
+
+        // 3. The exact entity phrase passes immediately, and a real multi-noun match passes too.
+        val onTopic = PhotoCandidate(
+            url = "https://images.example.org/iron-man-vs-doctor-doom.jpg",
+            title = "Iron Man versus Doctor Doom poster art",
+            tags = listOf("iron man", "doctor doom", "marvel"),
+            width = 1080,
+            height = 1620,
+            source = "bing",
+        )
+        assertTrue(SceneMediaFetcher.passesSubjectRelevanceGate(onTopic.title, onTopic.tags, onTopic.url, specificTokens, genericPhrases))
+        assertTrue(
+            SceneMediaFetcher.scorePhotoCandidate(onTopic, specificTokens, emptyList(), true, genericPhrases) >= 48,
+        )
+
+        // 4. No spoken nouns at all means no photo can be justified as relevant.
+        assertFalse(SceneMediaFetcher.passesSubjectRelevanceGate(onTopic.title, onTopic.tags, onTopic.url, emptyList(), exact))
     }
 
     @Test
@@ -1863,25 +1923,27 @@ class AnimationAndTextStyleTest {
     }
 
     @Test
-    fun offlineKokoroTtsEngine_speakerMapAndPcmConversionAreAccurate() {
-        val sampleMeta = "id2speaker=0->af_alloy, 3->af_heart, 26->bm_george, 31->hf_alpha, 33->hm_omega, 34->hm_psi"
-        val parsed = com.example.ai.OfflineKokoroTtsEngine.parseId2SpeakerMetadata(sampleMeta)
-        assertEquals(3, parsed["af_heart"])
-        assertEquals(26, parsed["bm_george"])
-        assertEquals(31, parsed["hf_alpha"])
-        assertEquals(33, parsed["hm_omega"])
-        assertEquals(34, parsed["hm_psi"])
+    fun onDeviceSupertonicEngine_speakerIdsStayGenderLockedAndPcmConversionIsAccurate() {
+        // 1. The bundled voice.bin preset table splits cleanly into 5 female and 5 male speakers.
+        assertEquals(listOf(0, 1, 2, 3, 4), com.example.ai.OfflineSupertonicTtsEngine.FEMALE_SUPERTONIC_SIDS)
+        assertEquals(listOf(5, 6, 7, 8, 9), com.example.ai.OfflineSupertonicTtsEngine.MALE_SUPERTONIC_SIDS)
 
-        for (persona in VoicePersona.entries) {
-            val hiVoice = com.example.ai.OpenSourceStudioTtsClient.resolveKokoroVoice("Hindi", persona)
-            val enVoice = com.example.ai.OpenSourceStudioTtsClient.resolveKokoroVoice("English", persona)
-            val hiId = com.example.ai.OfflineKokoroTtsEngine.resolveSpeakerId(hiVoice, parsed)
-            val enId = com.example.ai.OfflineKokoroTtsEngine.resolveSpeakerId(enVoice, parsed)
-            assertTrue("Expected valid Hindi speaker ID for $persona ($hiVoice)", hiId in 31..34)
-            assertTrue("Expected valid English speaker ID for $persona ($enVoice)", enId in 0..27)
+        // 2. Every persona resolves to a distinct preset of its own gender, so "Atlas" is never a
+        //    female take and two personas never share the identical timbre.
+        val assigned = VoicePersona.entries.map { persona ->
+            val sid = com.example.ai.OfflineSupertonicTtsEngine.resolveSupertonicSid(persona)
+            assertTrue("Persona $persona fell outside the 10 bundled presets: $sid", sid in 0..9)
+            assertEquals(
+                "Persona $persona must speak with a ${persona.genderLabel} preset",
+                persona.isFemale,
+                com.example.ai.OfflineSupertonicTtsEngine.isFemaleSpeaker(sid),
+            )
+            sid
         }
+        assertEquals("Each persona needs its own studio voice", VoicePersona.entries.size, assigned.distinct().size)
 
-        val pcm = com.example.ai.OfflineKokoroTtsEngine.floatSamplesToPcm16Le(floatArrayOf(0f, 1.0f, -1.0f, 1.5f))
+        // 3. PCM conversion clamps and stays little-endian 16-bit.
+        val pcm = com.example.ai.OfflineSupertonicTtsEngine.floatSamplesToPcm16Le(floatArrayOf(0f, 1.0f, -1.0f, 1.5f))
         assertEquals(8, pcm.size)
         val bb = java.nio.ByteBuffer.wrap(pcm).order(java.nio.ByteOrder.LITTLE_ENDIAN)
         assertEquals(0, bb.getShort(0).toInt())
@@ -1891,32 +1953,73 @@ class AnimationAndTextStyleTest {
     }
 
     @Test
-    fun kokoroHealthAndLanguageRouting_andSeamlessBgmLoopCrossfade() {
-        // 1. Language & lexicon routing avoids English lexicons on Hindi/Hinglish
-        assertEquals("hi" to null, com.example.ai.OfflineKokoroTtsEngine.resolveLanguageConfig("Hindi", "hm_omega"))
-        assertEquals("hi" to null, com.example.ai.OfflineKokoroTtsEngine.resolveLanguageConfig("Hinglish", "hf_alpha"))
-        assertEquals("en-gb" to "lexicon-gb-en.txt", com.example.ai.OfflineKokoroTtsEngine.resolveLanguageConfig("English", "bm_george"))
-        assertEquals("en-us" to "lexicon-us-en.txt", com.example.ai.OfflineKokoroTtsEngine.resolveLanguageConfig("English", "am_adam"))
+    fun bundledVoicePack_isStagedIntoApkAssetsSoAFreshInstallNeedsNoDownload() {
+        // The Gradle task owns the asset folder name, the engine owns the path it opens. This test is
+        // the seam between them: it reads the merged assets the APK is actually packaged from.
+        val staged = java.io.File(
+            "build/intermediates/assets/debug/mergeDebugAssets",
+            com.example.ai.OfflineSupertonicTtsEngine.ASSET_DIR,
+        )
+        org.junit.Assume.assumeTrue(
+            "Run :app:assembleDebug without -PskipVoiceAssets=true to verify the packaged voice pack",
+            staged.isDirectory,
+        )
 
-        // 2. INT8 corruption guard catches NaN, rail-pinned ±1.0 static, silence, and DC latch
+        assertEquals(
+            com.example.ai.SUPERTONIC_PACK_ASSET_FILES.sorted(),
+            (staged.list()?.toList() ?: emptyList()).sorted(),
+        )
+        // Guard against an empty/stub staging step shipping a "voice" that is 0 bytes.
+        assertTrue(staged.resolve("text_encoder.int8.onnx").length() > 30_000_000L)
+        assertTrue(staged.resolve("vocoder.int8.onnx").length() > 20_000_000L)
+        assertTrue(staged.resolve("LICENSE").length() > 100L)
+    }
+
+    @Test
+    fun onDeviceVoiceRouting_andHealthGuardAndSeamlessBgmLoopCrossfade() {
+        // 1. Only language codes Supertonic actually accepts are sent — an unknown code makes
+        //    sherpa-onnx return zero samples, which is exactly how Hindi broke on Kokoro.
+        assertEquals("hi", com.example.ai.OfflineSupertonicTtsEngine.resolveLanguageCode("Hindi"))
+        assertEquals("hi", com.example.ai.OfflineSupertonicTtsEngine.resolveLanguageCode("Hinglish"))
+        assertEquals("en", com.example.ai.OfflineSupertonicTtsEngine.resolveLanguageCode("English"))
+        assertEquals("en", com.example.ai.OfflineSupertonicTtsEngine.resolveLanguageCode(""))
+        assertTrue(
+            "Every routed code must exist in the model vocabulary",
+            setOf("hi", "en").all { it in SUPERTONIC_SUPPORTED_LANGS },
+        )
+
+        // 2. The engine config points at the seven bundled files and keeps 2 CPU threads for INT8 stability
+        val packDir = java.io.File("/data/voices/supertonic3")
+        val modelConfig = com.example.ai.OfflineSupertonicTtsEngine.supertonicModelConfigFor(packDir)
+        assertEquals(2, modelConfig.numThreads)
+        assertEquals("cpu", modelConfig.provider)
+        assertEquals("/data/voices/supertonic3/duration_predictor.int8.onnx", modelConfig.supertonic.durationPredictor)
+        assertEquals("/data/voices/supertonic3/text_encoder.int8.onnx", modelConfig.supertonic.textEncoder)
+        assertEquals("/data/voices/supertonic3/vector_estimator.int8.onnx", modelConfig.supertonic.vectorEstimator)
+        assertEquals("/data/voices/supertonic3/vocoder.int8.onnx", modelConfig.supertonic.vocoder)
+        assertEquals("/data/voices/supertonic3/tts.json", modelConfig.supertonic.ttsJson)
+        assertEquals("/data/voices/supertonic3/unicode_indexer.bin", modelConfig.supertonic.unicodeIndexer)
+        assertEquals("/data/voices/supertonic3/voice.bin", modelConfig.supertonic.voiceStyle)
+
+        // 3. INT8 corruption guard catches NaN, rail-pinned ±1.0 static, silence, and DC latch
         val healthySine = FloatArray(1600) { i -> (sin(2.0 * PI * 240.0 * i / 24_000.0) * 0.35).toFloat() }
         val allNan = FloatArray(1600) { Float.NaN }
         val railStatic = FloatArray(1600) { if (it % 2 == 0) 1.0f else -1.0f }
         val silent = FloatArray(1600) { 0f }
         val dcLatched = FloatArray(1600) { 0.55f }
-        assertTrue(com.example.ai.OfflineKokoroTtsEngine.isHealthyGeneratedAudio(healthySine))
-        assertFalse(com.example.ai.OfflineKokoroTtsEngine.isHealthyGeneratedAudio(allNan))
-        assertFalse(com.example.ai.OfflineKokoroTtsEngine.isHealthyGeneratedAudio(railStatic))
-        assertFalse(com.example.ai.OfflineKokoroTtsEngine.isHealthyGeneratedAudio(silent))
-        assertFalse(com.example.ai.OfflineKokoroTtsEngine.isHealthyGeneratedAudio(dcLatched))
+        assertTrue(com.example.ai.OfflineSupertonicTtsEngine.isHealthyGeneratedAudio(healthySine))
+        assertFalse(com.example.ai.OfflineSupertonicTtsEngine.isHealthyGeneratedAudio(allNan))
+        assertFalse(com.example.ai.OfflineSupertonicTtsEngine.isHealthyGeneratedAudio(railStatic))
+        assertFalse(com.example.ai.OfflineSupertonicTtsEngine.isHealthyGeneratedAudio(silent))
+        assertFalse(com.example.ai.OfflineSupertonicTtsEngine.isHealthyGeneratedAudio(dcLatched))
 
-        // 3. NaN-safe PCM conversion emits 0 for non-finite values
-        val nanPcm = com.example.ai.OfflineKokoroTtsEngine.floatSamplesToPcm16Le(floatArrayOf(Float.NaN, Float.POSITIVE_INFINITY))
+        // 4. NaN-safe PCM conversion emits 0 for non-finite values
+        val nanPcm = com.example.ai.OfflineSupertonicTtsEngine.floatSamplesToPcm16Le(floatArrayOf(Float.NaN, Float.POSITIVE_INFINITY))
         val nbb = ByteBuffer.wrap(nanPcm).order(ByteOrder.LITTLE_ENDIAN)
         assertEquals(0, nbb.getShort(0).toInt())
         assertEquals(0, nbb.getShort(2).toInt())
 
-        // 4. BGM loop crossfade blends smoothly across the loop seam with zero hard jump
+        // 5. BGM loop crossfade blends smoothly across the loop seam with zero hard jump
         val sr = 8_000
         val bgmSamples = sr * 2 // 2s track (loopCrossfade = 0.4s -> loopSpan = 1.6s)
         val bgmPcm = ByteArray(bgmSamples * 2)

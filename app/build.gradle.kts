@@ -1,4 +1,19 @@
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
+import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+import java.net.URI
+import java.security.MessageDigest
+import org.gradle.api.DefaultTask
+import org.gradle.api.GradleException
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.provider.MapProperty
+import org.gradle.api.provider.Property
+import org.gradle.api.tasks.Input
+import org.gradle.api.tasks.Internal
+import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.TaskAction
+import org.gradle.api.tasks.TaskProvider
 
 plugins {
   alias(libs.plugins.android.application)
@@ -106,10 +121,148 @@ android {
     includeInApk = false
     includeInBundle = true
   }
+  androidResources {
+    // INT8 ONNX weights are effectively incompressible, so deflating them only slows the build down.
+    noCompress += listOf("onnx", "bin")
+  }
 }
 
-// Configure the Secrets Gradle Plugin to use .env and .env.example files
-// to match the convention used in Web projects.
+// ---------------------------------------------------------------------------
+// Bundled on-device voice pack (Supertonic 3 INT8)
+// ---------------------------------------------------------------------------
+// The app promises "type a script, get a video", so the studio voice ships INSIDE the APK:
+// nothing to download after install, nothing to configure, no API key, no quota, and it still
+// works in airplane mode. The ~139 MB of INT8 weights are pulled from a pinned Hugging Face
+// revision at build time into a generated assets directory (never committed to git) and
+// re-verified against SHA-256 sums, the same staging pattern the VoiceStudio reference project
+// uses for its own on-device models.
+//
+// Skip with `-PskipVoiceAssets=true` for a fast model-free build (lint, unit tests). When the
+// pack is missing the app reports it instead of rendering silent videos.
+val supertonicRepo = "csukuangfj2/sherpa-onnx-supertonic-3-tts-int8-2026-05-11"
+val supertonicRevision = "cca5a0e6c96e1d2c720986bf7e75fcc81dee3ae4"
+
+// fileName -> SHA-256 of the pinned revision above.
+val supertonicVoiceFiles = mapOf(
+  "duration_predictor.int8.onnx" to "c3eb91414d5ff8a7a239b7fe9e34e7e2bf8a8140d8375ffb14718b1c639325db",
+  "text_encoder.int8.onnx" to "c7befd5ea8c3119769e8a6c1486c4edc6a3bc8365c67621c881bbb774b9902ff",
+  "vector_estimator.int8.onnx" to "20cd86fa5c6effedfda0e7cffe5b0569ca401c440a0c3a1d72bf39286c0db3fd",
+  "vocoder.int8.onnx" to "e923d60f53f95eb1ce235f1dc33ec56d9c057823c96fa6f8acf98f32b0da6152",
+  "tts.json" to "42078d3aef1cd43ab43021f3c54f47d2d75ceb4e75f627f118890128b06a0d09",
+  "unicode_indexer.bin" to "8402ca48e5189a8950138580b0fff64db6f072f24ac07cd54ba8b2fbb9883b30",
+  "voice.bin" to "67d5209b0ee8ce6c74105ffbe12fe6a7628aea3b4ba2fcb308a4a67938a93ce8",
+  "LICENSE" to "0dfe0d0ba84416fe3879d9a34f4909d8d0137c78d1e95834177b0414ac096fa2",
+)
+
+// Assets root inside the APK: the pack lives at assets/voices/supertonic3/<file>.
+val supertonicAssetSubdir = "voices/supertonic3"
+
+val skipVoiceAssets = (providers.gradleProperty("skipVoiceAssets").orNull ?: "false").toBoolean()
+
+abstract class FetchVoiceAssetsTask : DefaultTask() {
+  @get:Input
+  abstract val downloadBaseUrl: Property<String>
+
+  @get:Input
+  abstract val expectedChecksums: MapProperty<String, String>
+
+  @get:OutputDirectory
+  abstract val outputDir: DirectoryProperty
+
+  @get:Internal
+  abstract val cacheDirProp: DirectoryProperty
+
+  @get:Input
+  abstract val assetSubdir: Property<String>
+
+  @TaskAction
+  fun stage() {
+    val out = outputDir.get().asFile.apply { mkdirs() }
+    val cache = cacheDirProp.get().asFile.apply { mkdirs() }
+    val base = downloadBaseUrl.get().trimEnd('/')
+    val subdir = assetSubdir.get().trim('/')
+
+    expectedChecksums.get().forEach { (name, sha) ->
+      val staged = File(out, "$subdir/$name").apply { parentFile?.mkdirs() }
+      val cached = File(cache, name)
+      if (cached.isFile && sha256Of(cached) == sha) {
+        if (!staged.isFile) {
+          cached.copyTo(staged, overwrite = true)
+        }
+        return@forEach
+      }
+      logger.lifecycle("Fetching bundled voice file $name")
+      val temp = File(cache, "$name.download")
+      var failure: Throwable? = null
+      for (attempt in 1..3) {
+        try {
+          if (temp.exists()) temp.delete()
+          URI("$base/$name").toURL().openStream().use { input ->
+            FileOutputStream(temp).use { output -> input.copyTo(output, 128 * 1024) }
+          }
+          val actual = sha256Of(temp)
+          if (actual != sha) {
+            throw IOException("checksum mismatch (expected $sha, got $actual)")
+          }
+          if (!temp.renameTo(cached)) {
+            temp.copyTo(cached, overwrite = true)
+            temp.delete()
+          }
+          failure = null
+          break
+        } catch (e: Throwable) {
+          failure = e
+          logger.warn("Attempt $attempt/3 for voice file $name failed: ${e.message}")
+        }
+      }
+      failure?.let {
+        throw GradleException(
+          "Could not fetch bundled voice file $name from $base (${it.message}). " +
+            "Retry, or build with -PskipVoiceAssets=true to ship without the on-device voice pack.",
+          it,
+        )
+      }
+      cached.copyTo(staged, overwrite = true)
+    }
+  }
+
+  private fun sha256Of(file: File): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+    file.inputStream().use { input ->
+      val buffer = ByteArray(128 * 1024)
+      while (true) {
+        val read = input.read(buffer)
+        if (read <= 0) break
+        digest.update(buffer, 0, read)
+      }
+    }
+    return digest.digest().joinToString("") { "%02x".format(it) }
+  }
+}
+
+val fetchSupertonicVoiceAssets: TaskProvider<FetchVoiceAssetsTask> =
+  tasks.register("fetchSupertonicVoiceAssets", FetchVoiceAssetsTask::class.java) {
+    group = "build setup"
+    description = "Stages the bundled Supertonic 3 INT8 voice pack into the APK assets."
+    downloadBaseUrl.set("https://huggingface.co/$supertonicRepo/resolve/$supertonicRevision")
+    expectedChecksums.set(supertonicVoiceFiles)
+    outputDir.set(layout.buildDirectory.dir("generated/assets/voice-pack"))
+    assetSubdir.set(supertonicAssetSubdir)
+    cacheDirProp.set(rootProject.layout.projectDirectory.dir(".voice-cache"))
+  }
+
+if (skipVoiceAssets) {
+  fetchSupertonicVoiceAssets.configure { enabled = false }
+} else {
+  androidComponents {
+    onVariants(selector().all()) { variant ->
+      variant.sources.assets?.addGeneratedSourceDirectory(fetchSupertonicVoiceAssets) { task ->
+        task.outputDir
+      }
+    }
+  }
+}
+
 secrets {
   propertiesFileName = ".env"
   defaultPropertiesFileName = ".env.example"

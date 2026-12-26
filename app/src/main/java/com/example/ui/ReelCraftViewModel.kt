@@ -110,7 +110,7 @@ data class BideoUiState(
     val previewingVoicePersona: VoicePersona? = null,
     val isVoicePreviewLoading: Boolean = false,
     val readyPreviewPersonas: Set<VoicePersona> = emptySet(),
-    val offlineVoicePackState: OfflineVoicePackState = OfflineVoicePackState.NotInstalled,
+    val offlineVoicePackState: OfflineVoicePackState = OfflineVoicePackState.Bundled,
     val selectedVoicePace: VoicePace = VoicePace.NORMAL,
     val selectedVideoLength: VideoLength = VideoLength.MEDIUM,
     val exportQuality: ExportQuality = ExportQuality.STANDARD,
@@ -164,6 +164,9 @@ class ReelCraftViewModel(application: Application) : AndroidViewModel(applicatio
                 _uiState.update { it.copy(offlineVoicePackState = packState) }
             }
         }
+        // The studio voice ships inside the APK, so it is prepared in the background on first launch
+        // instead of asking the user to download anything.
+        prepareBuiltInVoice()
         viewModelScope.launch {
             runCatching {
                 val prefs = settingsStore.loadPreferences()
@@ -525,30 +528,17 @@ class ReelCraftViewModel(application: Application) : AndroidViewModel(applicatio
         schedulePreviewPrewarm()
     }
 
-    fun downloadOfflineVoicePack() {
+    /**
+     * Unpacks the bundled on-device voice (Supertonic 3) from the APK into app storage. No network,
+     * no user action required — this runs on launch and is idempotent.
+     */
+    fun prepareBuiltInVoice() {
         if (offlinePackJob?.isActive == true) return
         offlinePackJob = viewModelScope.launch {
-            val installed = voiceSynthesizer.offlineKokoro.downloadAndInstall()
-            if (installed) {
-                _snackbarEvents.tryEmit("Offline Kokoro-82M voice ready — 100% unlimited!")
-                if (_uiState.value.voiceEngineMode == VoiceEngineMode.OPEN_SOURCE) {
-                    schedulePreviewPrewarm()
-                }
+            val ready = voiceSynthesizer.offlineVoice.ensureInstalled()
+            if (ready && _uiState.value.voiceEngineMode == VoiceEngineMode.OPEN_SOURCE) {
+                schedulePreviewPrewarm()
             }
-        }
-    }
-
-    fun cancelOfflineVoicePackDownload() {
-        offlinePackJob?.cancel()
-        offlinePackJob = null
-    }
-
-    fun removeOfflineVoicePack() {
-        offlinePackJob?.cancel()
-        offlinePackJob = null
-        viewModelScope.launch {
-            voiceSynthesizer.offlineKokoro.removeModel()
-            _snackbarEvents.tryEmit("Offline voice pack removed")
         }
     }
 
@@ -1760,7 +1750,7 @@ class ReelCraftViewModel(application: Application) : AndroidViewModel(applicatio
         offlinePackJob?.cancel()
         voicePreviewJob?.cancel()
         voiceSynthesizer.stopPreview()
-        voiceSynthesizer.offlineKokoro.release()
+        voiceSynthesizer.offlineVoice.release()
         VideoGenerationService.stop(getApplication())
     }
 
