@@ -5,6 +5,7 @@ import android.net.Uri
 import android.widget.VideoView
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
@@ -51,13 +53,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.viewinterop.AndroidView
+import com.example.ui.theme.BideoGradients
+import com.example.ui.theme.EmberAmber
+import com.example.ui.theme.EmberFlame
+import com.example.ui.theme.InkCanvas
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -281,7 +289,11 @@ fun VideoPlayerCard(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .background(Color.Black.copy(alpha = 0.58f))
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.Transparent, Color.Black.copy(alpha = 0.62f), Color.Black.copy(alpha = 0.86f)),
+                            ),
+                        )
                         .padding(horizontal = 10.dp, vertical = 4.dp),
                 ) {
                     if (durationMs > 0) {
@@ -306,9 +318,9 @@ fun VideoPlayerCard(
                                 },
                                 valueRange = 0f..durationMs.toFloat().coerceAtLeast(1f),
                                 colors = SliderDefaults.colors(
-                                    thumbColor = Color.White,
-                                    activeTrackColor = Color.White,
-                                    inactiveTrackColor = Color.White.copy(alpha = 0.35f),
+                                    thumbColor = EmberAmber,
+                                    activeTrackColor = EmberFlame,
+                                    inactiveTrackColor = Color.White.copy(alpha = 0.26f),
                                 ),
                                 modifier = Modifier
                                     .weight(1f)
@@ -328,9 +340,13 @@ fun VideoPlayerCard(
                         horizontalArrangement = Arrangement.SpaceEvenly,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        IconButton(
+                        PlayerRingButton(
+                            icon = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                            description = if (isPlaying) "Pause" else "Play",
+                            tag = "video_play_pause_button",
+                            accent = true,
                             onClick = {
-                                val vv = videoViewRef ?: return@IconButton
+                                val vv = videoViewRef ?: return@PlayerRingButton
                                 if (vv.isPlaying) {
                                     vv.pause()
                                     isPlaying = false
@@ -339,52 +355,37 @@ fun VideoPlayerCard(
                                     isPlaying = true
                                 }
                             },
-                            modifier = Modifier.testTag("video_play_pause_button"),
-                        ) {
-                            Icon(
-                                imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                                contentDescription = if (isPlaying) "Pause" else "Play",
-                                tint = Color.White,
-                            )
-                        }
+                        )
 
-                        IconButton(
+                        PlayerRingButton(
+                            icon = Icons.Filled.Replay,
+                            description = "Replay",
+                            tag = "video_replay_button",
                             onClick = {
-                                val vv = videoViewRef ?: return@IconButton
+                                val vv = videoViewRef ?: return@PlayerRingButton
                                 vv.seekTo(0)
                                 positionMs = 0
                                 vv.start()
                                 isPlaying = true
                             },
-                            modifier = Modifier.testTag("video_replay_button"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Replay,
-                                contentDescription = "Replay",
-                                tint = Color.White,
-                            )
-                        }
+                        )
 
-                        IconButton(
+                        PlayerRingButton(
+                            icon = if (isMuted) {
+                                Icons.AutoMirrored.Filled.VolumeOff
+                            } else {
+                                Icons.AutoMirrored.Filled.VolumeUp
+                            },
+                            description = if (isMuted) "Unmute" else "Mute",
+                            tag = "video_mute_button",
                             onClick = {
-                                val mp = mediaPlayerRef ?: return@IconButton
+                                val mp = mediaPlayerRef ?: return@PlayerRingButton
                                 val nextMuted = !isMuted
                                 val vol = if (nextMuted) 0f else 1f
                                 mp.setVolume(vol, vol)
                                 isMuted = nextMuted
                             },
-                            modifier = Modifier.testTag("video_mute_button"),
-                        ) {
-                            Icon(
-                                imageVector = if (isMuted) {
-                                    Icons.AutoMirrored.Filled.VolumeOff
-                                } else {
-                                    Icons.AutoMirrored.Filled.VolumeUp
-                                },
-                                contentDescription = if (isMuted) "Unmute" else "Mute",
-                                tint = Color.White,
-                            )
-                        }
+                        )
                     }
                 }
             }
@@ -441,4 +442,49 @@ private fun formatClock(ms: Int): String {
     val mins = totalSec / 60
     val secs = totalSec % 60
     return "$mins:${secs.toString().padStart(2, '0')}"
+}
+
+/** Transport control over video: 48dp touch target, hairline ring, ember fill for play/pause. */
+@Composable
+private fun PlayerRingButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    description: String,
+    tag: String,
+    onClick: () -> Unit,
+    accent: Boolean = false,
+) {
+    val tick = rememberBideoTick()
+    IconButton(
+        onClick = {
+            tick()
+            onClick()
+        },
+        modifier = Modifier.testTag(tag),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(if (accent) 38.dp else 34.dp)
+                .clip(CircleShape)
+                .background(
+                    if (accent) {
+                        Brush.linearGradient(listOf(EmberAmber, EmberFlame))
+                    } else {
+                        Brush.linearGradient(listOf(Color.White.copy(alpha = 0.16f), Color.White.copy(alpha = 0.06f)))
+                    },
+                )
+                .border(
+                    width = 1.dp,
+                    brush = if (accent) BideoGradients.Hairline else SolidColor(Color.White.copy(alpha = 0.16f)),
+                    shape = CircleShape,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = description,
+                tint = if (accent) InkCanvas else Color.White,
+                modifier = Modifier.size(if (accent) 20.dp else 17.dp),
+            )
+        }
+    }
 }

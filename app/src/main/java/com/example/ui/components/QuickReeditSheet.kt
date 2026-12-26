@@ -1,6 +1,7 @@
 package com.example.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -42,9 +43,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.ui.theme.BideoGradients
 import com.example.ui.theme.BideoRadii
 import com.example.ui.theme.BideoSpace
 import com.example.ui.theme.EmberAmber
+import com.example.ui.theme.TextMid
 import com.example.data.BackgroundMusicMood
 import com.example.data.CaptionPosition
 import com.example.data.CaptionStyle
@@ -82,6 +85,22 @@ fun QuickReeditSheet(
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         scrimColor = MaterialTheme.colorScheme.scrim.copy(alpha = 0.72f),
+        dragHandle = {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 10.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(38.dp)
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(BideoRadii.pill))
+                        .background(BideoGradients.EmberSweep),
+                )
+            }
+        },
     ) {
         Column(
             modifier = Modifier
@@ -153,11 +172,15 @@ fun QuickReeditSheet(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    SectionEyebrow(text = stringResource(R.string.sound_effects_label))
-                    Switch(
+                    SectionEyebrow(
+                        text = stringResource(R.string.sound_effects_label),
+                        modifier = Modifier.weight(1f),
+                        fillWidth = false,
+                    )
+                    BideoSwitch(
                         checked = uiState.sfxEnabled,
                         onCheckedChange = onSfxEnabledChange,
-                        modifier = Modifier.testTag("reedit_sfx_switch"),
+                        tag = "reedit_sfx_switch",
                     )
                 }
                 if (uiState.sfxEnabled) {
@@ -311,13 +334,15 @@ internal fun LabeledVolumeSlider(
             Text(
                 text = "${(value.coerceIn(0f, 1f) * 100f).roundToInt()}%",
                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.onSurface,
+                color = if (value <= 0.001f) TextMid else EmberAmber,
             )
         }
         Slider(
             value = value.coerceIn(0f, 1f),
             onValueChange = onValueChange,
             valueRange = 0f..1f,
+            steps = 0,
+            colors = bideoSliderColors(),
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag(tag),

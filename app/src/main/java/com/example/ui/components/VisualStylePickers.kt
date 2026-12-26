@@ -13,7 +13,9 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -397,10 +399,13 @@ private fun VisualSelectableCardShell(
     previewContent: @Composable () -> Unit,
 ) {
     val shellShape = RoundedCornerShape(16.dp)
+    val interactionSource = remember { MutableInteractionSource() }
+    val tick = rememberBideoTick()
 
     Surface(
         modifier = modifier
             .width(width)
+            .bideoPress(interactionSource)
             .then(
                 if (selected) {
                     Modifier.shadow(
@@ -415,7 +420,15 @@ private fun VisualSelectableCardShell(
                 },
             )
             .clip(shellShape)
-            .clickable(onClick = onClick),
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClick = {
+                    if (!selected) tick()
+                    onClick()
+                },
+            )
+            .bideoSelected(selected),
         shape = shellShape,
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(

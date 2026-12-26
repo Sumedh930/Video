@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -32,6 +31,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.diagnostics.BideoDiagnostics
 import com.example.ui.ReelCraftViewModel
+import com.example.ui.components.BideoSnackbarHost
 import com.example.ui.screens.StudioScreen
 import com.example.ui.theme.BideoTheme
 
@@ -92,7 +92,7 @@ fun BideoApp(
         modifier = Modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets.safeDrawing,
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+        snackbarHost = { BideoSnackbarHost(hostState = snackbarHostState) },
     ) { innerPadding ->
         StudioScreen(
             uiState = uiState,

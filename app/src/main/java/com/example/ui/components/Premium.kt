@@ -1,10 +1,24 @@
 package com.example.ui.components
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,29 +29,55 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.TextFieldColors
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SliderColors
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextFieldColors
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -51,8 +91,12 @@ import com.example.ui.theme.BideoSpace
 import com.example.ui.theme.EmberAmber
 import com.example.ui.theme.EmberCrimson
 import com.example.ui.theme.EmberFlame
+import com.example.ui.theme.EmberTint
 import com.example.ui.theme.EyebrowStyle
 import com.example.ui.theme.Hairline
+import com.example.ui.theme.InkCanvas
+import com.example.ui.theme.SurfaceBase
+import com.example.ui.theme.SurfaceHighest
 import com.example.ui.theme.SurfaceRaised
 import com.example.ui.theme.TextMid
 
@@ -161,12 +205,13 @@ fun SectionEyebrow(
     text: String,
     modifier: Modifier = Modifier,
     color: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    fillWidth: Boolean = true,
     trailing: (@Composable () -> Unit)? = null,
 ) {
     Row(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.then(if (fillWidth) Modifier.fillMaxWidth() else Modifier),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = if (fillWidth) Arrangement.SpaceBetween else Arrangement.Start,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
@@ -259,11 +304,14 @@ fun BideoChip(
     icon: ImageVector? = null,
     enabled: Boolean = true,
     maxLines: Int = 1,
+    shape: Shape = RoundedCornerShape(BideoRadii.control),
 ) {
-    val shape = RoundedCornerShape(BideoRadii.control)
+    val interactionSource = remember { MutableInteractionSource() }
+    val tick = rememberBideoTick()
     Box(
         modifier = modifier
             .height(height)
+            .bideoPress(interactionSource, enabled)
             .clip(shape)
             .background(
                 if (selected) {
@@ -280,11 +328,20 @@ fun BideoChip(
                 brush = if (selected) BideoGradients.EmberBorder else BideoGradients.Hairline,
                 shape = shape,
             )
-            .clickable(enabled = enabled, onClick = onClick),
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                enabled = enabled,
+                onClick = {
+                    if (enabled && !selected) tick()
+                    onClick()
+                },
+            )
+            .bideoSelected(selected),
         contentAlignment = Alignment.Center,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = BideoSpace.md),
+            modifier = Modifier.padding(horizontal = if (label.length > 9) BideoSpace.sm else BideoSpace.md),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
         ) {
@@ -325,9 +382,13 @@ fun EmberButton(
     height: Dp = 54.dp,
 ) {
     val shape = RoundedCornerShape(BideoRadii.control)
+    val interactionSource = remember { MutableInteractionSource() }
+    val confirm = rememberBideoConfirm()
+    val live = enabled && !loading
     Box(
         modifier = modifier
             .height(height)
+            .bideoPress(interactionSource, live, pressedScale = 0.985f)
             .shadow(
                 elevation = if (enabled) 16.dp else 0.dp,
                 shape = shape,
@@ -342,7 +403,15 @@ fun EmberButton(
                 shape,
             )
             .border(1.dp, BideoGradients.Hairline, shape)
-            .clickable(enabled = enabled && !loading, onClick = onClick),
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                enabled = live,
+                onClick = {
+                    confirm()
+                    onClick()
+                },
+            ),
         contentAlignment = Alignment.Center,
     ) {
         Row(
@@ -389,13 +458,24 @@ fun EmberGhostButton(
     contentColor: Color = MaterialTheme.colorScheme.onSurface,
 ) {
     val shape = RoundedCornerShape(BideoRadii.control)
+    val interactionSource = remember { MutableInteractionSource() }
+    val tick = rememberBideoTick()
     Box(
         modifier = modifier
             .height(height)
+            .bideoPress(interactionSource, enabled)
             .clip(shape)
             .background(Brush.linearGradient(listOf(SurfaceRaised, SurfaceRaised)), shape)
             .border(1.dp, BideoGradients.Hairline, shape)
-            .clickable(enabled = enabled, onClick = onClick),
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                enabled = enabled,
+                onClick = {
+                    if (enabled) tick()
+                    onClick()
+                },
+            ),
         contentAlignment = Alignment.Center,
     ) {
         Row(
@@ -429,7 +509,14 @@ fun BideoProgressRail(
     modifier: Modifier = Modifier,
     height: Dp = 7.dp,
 ) {
+    val reduced = rememberBideoReducedMotion()
     val shape = RoundedCornerShape(BideoRadii.pill)
+    val target = if (fraction == null) 0.34f else fraction.coerceIn(0.04f, 1f)
+    val animated by animateFloatAsState(
+        targetValue = target,
+        animationSpec = if (reduced) snap() else spring(dampingRatio = 0.8f, stiffness = 190f),
+        label = "bideoRail",
+    )
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -439,8 +526,15 @@ fun BideoProgressRail(
     ) {
         Box(
             modifier = Modifier
-                .fillMaxWidth(if (fraction == null) 0.34f else fraction.coerceIn(0.04f, 1f))
+                .fillMaxWidth(animated)
                 .fillMaxSize()
+                .shadow(
+                    elevation = if (fraction == null) 6.dp else 4.dp,
+                    shape = shape,
+                    clip = false,
+                    ambientColor = EmberFlame.copy(alpha = 0.5f),
+                    spotColor = EmberFlame.copy(alpha = 0.6f),
+                )
                 .background(BideoGradients.EmberSweep, shape),
         )
     }
@@ -475,3 +569,296 @@ fun bideoFieldColors(): TextFieldColors = OutlinedTextFieldDefaults.colors(
     focusedLabelColor = EmberAmber,
     unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
 )
+
+// ---------------------------------------------------------------------------
+// Feel: motion, touch feedback, shimmer, semantics
+// ---------------------------------------------------------------------------
+
+/** True when the user turned system animations off — every decorative motion in the studio defers to it. */
+@Composable
+fun rememberBideoReducedMotion(): Boolean {
+    val context = LocalContext.current
+    return remember(context) {
+        runCatching {
+            android.provider.Settings.Global.getFloat(
+                context.contentResolver,
+                android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f,
+            ) == 0f
+        }.getOrDefault(false)
+    }
+}
+
+/** Light tick on selection-style controls; silently ignored on devices without a vibrator. */
+@Composable
+fun rememberBideoTick(): () -> Unit {
+    val haptics = LocalHapticFeedback.current
+    return { runCatching { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) } }
+}
+
+/** Firmer confirmation for a committed action (generate, save, apply). */
+@Composable
+fun rememberBideoConfirm(): () -> Unit {
+    val haptics = LocalHapticFeedback.current
+    return { runCatching { haptics.performHapticFeedback(HapticFeedbackType.LongPress) } }
+}
+
+/** Spring press-scale. Pass the same interaction source the clickable uses, or nothing happens. */
+@Composable
+fun Modifier.bideoPress(
+    interactionSource: MutableInteractionSource,
+    enabled: Boolean = true,
+    pressedScale: Float = 0.972f,
+): Modifier {
+    val reduced = rememberBideoReducedMotion()
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (enabled && !reduced && pressed) pressedScale else 1f,
+        animationSpec = spring(dampingRatio = 0.45f, stiffness = 680f),
+        label = "bideoPress",
+    )
+    return graphicsLayer { scaleX = scale; scaleY = scale }
+}
+
+/** Tells TalkBack (and selection-pinned tests) that this node is the chosen one. */
+fun Modifier.bideoSelected(selected: Boolean): Modifier = semantics { this.selected = selected }
+
+/**
+ * One-shot entrance for a screen that just replaced another one: fades up a short distance.
+ * Only ever animates in, so no two screens are ever on screen at the same time.
+ */
+@Composable
+fun Modifier.bideoEnter(
+    offsetY: Dp = 20.dp,
+    durationMillis: Int = 320,
+): Modifier {
+    val reduced = rememberBideoReducedMotion()
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { shown = true }
+    val alpha by animateFloatAsState(
+        targetValue = if (reduced || shown) 1f else 0f,
+        animationSpec = tween(durationMillis = if (reduced) 0 else durationMillis),
+        label = "bideoEnterAlpha",
+    )
+    val shift by animateDpAsState(
+        targetValue = if (reduced || shown) 0.dp else offsetY,
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = 320f),
+        label = "bideoEnterShift",
+    )
+    return this.alpha(alpha).offset(y = shift)
+}
+
+/** Slow sheen that sweeps a surface while work is in flight. */
+@Composable
+fun BideoShimmer(
+    modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(BideoRadii.tile),
+    visible: Boolean = true,
+) {
+    val reduced = rememberBideoReducedMotion()
+    val transition = rememberInfiniteTransition(label = "shimmer")
+    val shift by transition.animateFloat(
+        initialValue = -1f,
+        targetValue = if (reduced) -1f else 2f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = if (reduced) 1 else 1600, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "shimmerShift",
+    )
+    if (!visible) return
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(
+                Brush.horizontalGradient(
+                    colors = listOf(
+                        Color.Transparent,
+                        Color.White.copy(alpha = if (reduced) 0.03f else 0.07f),
+                        Color.Transparent,
+                    ),
+                    startX = shift * 1000f,
+                    endX = shift * 1000f + 620f,
+                ),
+            ),
+    )
+}
+
+/** Ember switch — same role as M3 Switch, tuned to the studio palette. */
+@Composable
+fun BideoSwitch(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    tag: String? = null,
+) {
+    val tick = rememberBideoTick()
+    Switch(
+        checked = checked,
+        onCheckedChange = { next ->
+            if (enabled) tick()
+            onCheckedChange(next)
+        },
+        enabled = enabled,
+        colors = SwitchDefaults.colors(
+            checkedThumbColor = InkCanvas,
+            checkedTrackColor = EmberFlame,
+            checkedBorderColor = EmberFlame,
+            uncheckedThumbColor = TextMid,
+            uncheckedTrackColor = SurfaceHighest,
+            uncheckedBorderColor = Hairline,
+        ),
+        modifier = modifier.then(if (tag != null) Modifier.testTag(tag) else Modifier),
+    )
+}
+
+/** Slider skin shared by every volume, scrub and pace control. */
+@Composable
+fun bideoSliderColors(): SliderColors = SliderDefaults.colors(
+    thumbColor = EmberAmber,
+    activeTrackColor = EmberFlame,
+    inactiveTrackColor = SurfaceHighest,
+    disabledThumbColor = TextMid,
+    disabledActiveTrackColor = SurfaceHighest,
+)
+
+/** Circular icon control with a hairline ring — player chrome, row actions, sheet corners. */
+@Composable
+fun BideoChromeIconButton(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    tag: String,
+    modifier: Modifier = Modifier,
+    size: Dp = 40.dp,
+    iconSize: Dp = 18.dp,
+    accent: Boolean = false,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val shape = CircleShape
+    Box(
+        modifier = modifier
+            .size(size)
+            .bideoPress(interactionSource)
+            .clip(shape)
+            .background(
+                if (accent) {
+                    Brush.linearGradient(listOf(EmberAmber, EmberFlame))
+                } else {
+                    Brush.linearGradient(listOf(SurfaceRaised, SurfaceBase))
+                },
+                shape,
+            )
+            .border(
+                width = 1.dp,
+                brush = BideoGradients.Hairline,
+                shape = shape,
+            )
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClick = onClick,
+            )
+            .testTag(tag),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = if (accent) InkCanvas else MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.size(iconSize),
+        )
+    }
+}
+
+/** Small status pill — counts, aspect ratios, "saved", "ready". */
+@Composable
+fun BideoBadge(
+    text: String,
+    modifier: Modifier = Modifier,
+    tone: Color = EmberAmber,
+    container: Color = EmberTint,
+    dot: Boolean = false,
+) {
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(BideoRadii.pill))
+            .background(container)
+            .padding(horizontal = BideoSpace.sm, vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (dot) {
+            Box(
+                modifier = Modifier
+                    .size(5.dp)
+                    .clip(CircleShape)
+                    .background(tone),
+            )
+            Spacer(modifier = Modifier.width(BideoSpace.hair))
+        }
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+            color = tone,
+            maxLines = 1,
+        )
+    }
+}
+
+/** Studio snackbar: obsidian pill with an ember rule instead of the default M3 block. */
+@Composable
+fun BideoSnackbarHost(
+    hostState: SnackbarHostState,
+    modifier: Modifier = Modifier,
+) {
+    SnackbarHost(hostState = hostState, modifier = modifier) { data ->
+        val shape = RoundedCornerShape(BideoRadii.control)
+        Surface(
+            shape = shape,
+            color = SurfaceHighest,
+            border = BorderStroke(1.dp, BideoGradients.Hairline),
+            modifier = Modifier.padding(horizontal = BideoSpace.lg, vertical = BideoSpace.md),
+        ) {
+            Row(
+                modifier = Modifier.padding(start = BideoSpace.md),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(BideoSpace.xs),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(3.dp)
+                        .height(26.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(BideoGradients.EmberSweep),
+                )
+                Spacer(modifier = Modifier.width(BideoSpace.sm))
+                Text(
+                    text = data.visuals.message,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(end = BideoSpace.md),
+                )
+                if (data.visuals.actionLabel != null) {
+                    TextButton(onClick = data::performAction) {
+                        Text(
+                            text = data.visuals.actionLabel.orEmpty(),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = EmberAmber,
+                        )
+                    }
+                }
+                IconButton(onClick = data::dismiss) {
+                    Icon(
+                        imageVector = Icons.Filled.Close,
+                        contentDescription = "Dismiss",
+                        tint = TextMid,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+        }
+    }
+}

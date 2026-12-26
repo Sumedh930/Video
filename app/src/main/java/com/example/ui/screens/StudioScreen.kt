@@ -14,7 +14,9 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -72,6 +74,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -96,6 +101,7 @@ import com.example.ui.ReelCraftViewModel
 import com.example.ui.VideoCreationState
 import com.example.ui.components.AudioCaptionQuickTogglesRow
 import com.example.ui.components.BideoBackdrop
+import com.example.ui.components.BideoBadge
 import com.example.ui.components.BideoCard
 import com.example.ui.components.BideoCardRow
 import com.example.ui.components.BideoChip
@@ -110,6 +116,9 @@ import com.example.ui.components.RecentVideosStrip
 import com.example.ui.components.SectionEyebrow
 import com.example.ui.components.StoryboardEditorCard
 import com.example.ui.components.VideoPlayerCard
+import com.example.ui.components.bideoPress
+import com.example.ui.components.bideoSelected
+import com.example.ui.components.rememberBideoTick
 import com.example.ui.theme.BideoGradients
 import com.example.ui.theme.BideoRadii
 import com.example.ui.theme.EmberAmber
@@ -118,8 +127,11 @@ import com.example.ui.theme.BideoSpace
 import com.example.ui.theme.EyebrowStyle
 import com.example.ui.theme.Hairline
 import com.example.ui.theme.MintAccent
+import com.example.ui.theme.MintTint
 import com.example.ui.theme.SoftErrorBorder
+import com.example.ui.theme.SurfaceRaised
 import com.example.ui.theme.TextFaint
+import com.example.ui.theme.TextMid
 
 private val QUICK_IDEAS_HINDI = listOf(
     "Doraemon ki kahani",
@@ -276,24 +288,12 @@ fun StudioScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 BideoWordmark(tag = "app_header_title")
-                BideoCardRow(
-                    modifier = Modifier.height(32.dp),
-                    contentPadding = BideoSpace.md,
-                    containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(6.dp)
-                            .clip(CircleShape)
-                            .background(if (hasValidInput) MintAccent else TextFaint),
-                    )
-                    Spacer(modifier = Modifier.width(BideoSpace.xs))
-                    Text(
-                        text = if (hasValidInput) "Ready" else "Draft",
-                        style = EyebrowStyle.copy(fontSize = 10.sp, letterSpacing = 1.1.sp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                BideoBadge(
+                    text = if (hasValidInput) "Ready" else "Draft",
+                    tone = if (hasValidInput) MintAccent else TextMid,
+                    container = if (hasValidInput) MintTint else SurfaceRaised,
+                    dot = true,
+                )
             }
 
             // 2. Mode Switcher (Segmented Control / 2 Tabs)
@@ -359,6 +359,8 @@ fun StudioScreen(
                     )
                 }
 
+                val assistSource = remember { MutableInteractionSource() }
+                val assistTick = rememberBideoTick()
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -371,8 +373,16 @@ fun StudioScreen(
                         BideoCardRow(
                             modifier = Modifier
                                 .height(34.dp)
+                                .bideoPress(assistSource, enabled = !uiState.isAssistBusy)
                                 .clip(RoundedCornerShape(BideoRadii.pill))
-                                .clickable(enabled = !uiState.isAssistBusy) { onMagicAssistClick() }
+                                .clickable(
+                                    interactionSource = assistSource,
+                                    indication = LocalIndication.current,
+                                    enabled = !uiState.isAssistBusy,
+                                ) {
+                                    assistTick()
+                                    onMagicAssistClick()
+                                }
                                 .testTag("magic_assist_button"),
                             shape = RoundedCornerShape(BideoRadii.pill),
                             containerColor = MaterialTheme.colorScheme.surfaceVariant,
@@ -883,9 +893,12 @@ private fun ModeTabItem(
     modifier: Modifier = Modifier,
 ) {
     val shape = RoundedCornerShape(BideoRadii.tile)
+    val interactionSource = remember { MutableInteractionSource() }
+    val tick = rememberBideoTick()
     Box(
         modifier = modifier
             .height(46.dp)
+            .bideoPress(interactionSource)
             .clip(shape)
             .background(
                 if (selected) {
@@ -902,7 +915,16 @@ private fun ModeTabItem(
                     Modifier
                 },
             )
-            .clickable(onClick = onClick),
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClick = {
+                    if (!selected) tick()
+                    onClick()
+                },
+            )
+            .bideoSelected(selected)
+            .semantics { role = Role.Tab },
         contentAlignment = Alignment.Center,
     ) {
         Row(

@@ -114,6 +114,7 @@ import com.example.ui.components.LocalAnimateVisualPreviews
 import com.example.ui.components.QuickReeditSheet
 import com.example.ui.components.BideoBackdrop
 import com.example.ui.components.BideoCard
+import com.example.ui.components.bideoEnter
 import com.example.ui.components.EmberButton
 import com.example.ui.components.bideoFieldColors
 import com.example.ui.theme.BideoGradients
@@ -394,6 +395,7 @@ fun VideoPreviewScreen(
             modifier = Modifier
                 .widthIn(max = 560.dp)
                 .fillMaxSize()
+                .bideoEnter(offsetY = 24.dp)
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {

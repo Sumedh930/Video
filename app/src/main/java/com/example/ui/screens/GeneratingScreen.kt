@@ -1,7 +1,12 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -44,6 +49,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -55,20 +61,24 @@ import com.example.R
 import com.example.ui.GenerationStepStatus
 import com.example.ui.VideoCreationState
 import com.example.ui.components.BideoBackdrop
+import com.example.ui.components.BideoBadge
 import com.example.ui.components.BideoCard
 import com.example.ui.components.BideoDivider
 import com.example.ui.components.BideoProgressRail
 import com.example.ui.components.LocalAnimateVisualPreviews
+import com.example.ui.components.bideoEnter
+import com.example.ui.components.rememberBideoReducedMotion
 import com.example.ui.theme.AuroraCyan
 import com.example.ui.theme.BideoGradients
 import com.example.ui.theme.BideoRadii
 import com.example.ui.theme.BideoSpace
+import com.example.ui.theme.EmberAmber
 import com.example.ui.theme.EmberFlame
 import com.example.ui.theme.EyebrowStyle
 import com.example.ui.theme.MintAccent
 import com.example.ui.theme.MintTint
 import com.example.ui.theme.SoftMintBorder
-import com.example.ui.theme.SoftMintBorder
+import com.example.ui.theme.TextMid
 
 @Composable
 fun GeneratingScreen(
@@ -102,6 +112,7 @@ fun GeneratingScreen(
             modifier = Modifier
                 .widthIn(max = 560.dp)
                 .fillMaxSize()
+                .bideoEnter(offsetY = 26.dp)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 22.dp, vertical = 12.dp),
         ) {
@@ -290,6 +301,19 @@ private fun PipelineStepRow(
     status: GenerationStepStatus,
     tag: String,
 ) {
+    // Active step breathes slowly so the checklist feels alive without spinning extra widgets.
+    val reduced = rememberBideoReducedMotion()
+    val animate = status == GenerationStepStatus.IN_PROGRESS && !reduced && LocalAnimateVisualPreviews.current
+    val stepTransition = rememberInfiniteTransition(label = "stepPulse")
+    val pulse by stepTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = if (animate) 1f else 0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1500, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "stepPulseValue",
+    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -315,7 +339,7 @@ private fun PipelineStepRow(
                 .then(
                     if (status == GenerationStepStatus.IN_PROGRESS) {
                         Modifier.shadow(
-                            elevation = 10.dp,
+                            elevation = (10f + pulse * 6f).dp,
                             shape = CircleShape,
                             clip = false,
                             ambientColor = EmberFlame.copy(alpha = 0.5f),
@@ -325,6 +349,11 @@ private fun PipelineStepRow(
                         Modifier
                     },
                 )
+                .graphicsLayer {
+                    val s = if (status == GenerationStepStatus.IN_PROGRESS) 1f + pulse * 0.045f else 1f
+                    scaleX = s
+                    scaleY = s
+                }
                 .clip(CircleShape)
                 .background(circleBrush),
             contentAlignment = Alignment.Center,
@@ -353,12 +382,33 @@ private fun PipelineStepRow(
             modifier = Modifier.weight(1f),
         )
 
-        if (status == GenerationStepStatus.IN_PROGRESS && LocalAnimateVisualPreviews.current) {
-            Spacer(modifier = Modifier.width(10.dp))
-            CircularProgressIndicator(
-                modifier = Modifier.size(20.dp),
-                strokeWidth = 2.2.dp,
-                color = MaterialTheme.colorScheme.primary,
+        Spacer(modifier = Modifier.width(BideoSpace.sm))
+
+        when (status) {
+            GenerationStepStatus.DONE -> BideoBadge(
+                text = "Done",
+                tone = MintAccent,
+                container = MintTint,
+            )
+
+            GenerationStepStatus.IN_PROGRESS -> Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(BideoSpace.hair),
+            ) {
+                if (LocalAnimateVisualPreviews.current) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(13.dp),
+                        strokeWidth = 1.8.dp,
+                        color = EmberAmber,
+                    )
+                }
+                BideoBadge(text = "Working")
+            }
+
+            GenerationStepStatus.PENDING -> BideoBadge(
+                text = "Queued",
+                tone = TextMid,
+                container = Color(0xFF1A202C),
             )
         }
     }

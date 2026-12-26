@@ -11,7 +11,9 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -54,6 +56,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -408,18 +411,11 @@ fun CustomizePanel(
                                                     )
                                                 }
                                             }
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            Switch(
+                                            Spacer(modifier = Modifier.width(BideoSpace.xs))
+                                            BideoSwitch(
                                                 checked = sfxEnabled,
                                                 onCheckedChange = onSfxEnabledChange,
-                                                colors = SwitchDefaults.colors(
-                                                    checkedThumbColor = Color(0xFF080A0F),
-                                                    checkedTrackColor = EmberFlame,
-                                                    uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    uncheckedTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                                    uncheckedBorderColor = Color.Transparent,
-                                                ),
-                                                modifier = Modifier.testTag("sfx_toggle_switch"),
+                                                tag = "sfx_toggle_switch",
                                             )
                                     }
                                     if (sfxEnabled) {
@@ -772,12 +768,10 @@ private fun OfflineVoicePackCard(
                 }
             }
             if (state is OfflineVoicePackState.Preparing) {
-                LinearProgressIndicator(
-                    progress = { (state.percent / 100f).coerceIn(0f, 1f) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(6.dp)
-                        .clip(RoundedCornerShape(999.dp)),
+                BideoProgressRail(
+                    fraction = (state.percent / 100f).coerceIn(0f, 1f),
+                    height = 6.dp,
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
         }
@@ -793,9 +787,12 @@ private fun GroupTabChip(
     modifier: Modifier = Modifier,
 ) {
     val tabShape = RoundedCornerShape(BideoRadii.tile)
+    val interactionSource = remember { MutableInteractionSource() }
+    val tick = rememberBideoTick()
     Box(
         modifier = modifier
             .height(44.dp)
+            .bideoPress(interactionSource)
             .clip(tabShape)
             .background(
                 if (selected) {
@@ -805,7 +802,15 @@ private fun GroupTabChip(
                 },
                 tabShape,
             )
-            .clickable(onClick = onClick),
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClick = {
+                    if (!selected) tick()
+                    onClick()
+                },
+            )
+            .bideoSelected(selected),
         contentAlignment = Alignment.Center,
     ) {
         Row(
@@ -849,41 +854,15 @@ private fun CompactOptionChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
-        modifier = modifier
-            .height(48.dp)
-            .clip(RoundedCornerShape(999.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(999.dp),
-        color = if (selected) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            MaterialTheme.colorScheme.background
-        },
-        border = if (selected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-    ) {
-        Box(
-            modifier = Modifier.padding(horizontal = if (label.length > 9) 8.dp else 16.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = label,
-                style = if (label.length > 9) {
-                    MaterialTheme.typography.labelMedium
-                } else {
-                    MaterialTheme.typography.labelLarge
-                },
-                color = if (selected) {
-                    MaterialTheme.colorScheme.onPrimary
-                } else {
-                    MaterialTheme.colorScheme.onSurface
-                },
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
+    BideoChip(
+        label = label,
+        selected = selected,
+        onClick = onClick,
+        height = 48.dp,
+        maxLines = 1,
+        shape = RoundedCornerShape(BideoRadii.pill),
+        modifier = modifier,
+    )
 }
 
 /**
