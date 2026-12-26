@@ -40,6 +40,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Movie
@@ -48,8 +49,6 @@ import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.TipsAndUpdates
 import androidx.compose.material.icons.outlined.Article
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -57,7 +56,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -790,7 +788,7 @@ fun StudioScreen(
                                     }
                                 },
                                 confirmButton = {
-                                    Button(
+                                    EmberButton(
                                         onClick = {
                                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                                             clipboard?.setPrimaryClip(
@@ -798,34 +796,29 @@ fun StudioScreen(
                                             )
                                             onNotifyMessage(copiedMsg)
                                         },
-                                        modifier = Modifier
-                                            .height(48.dp)
-                                            .testTag("diagnostics_copy_button"),
-                                    ) {
-                                        Text(stringResource(R.string.diagnostics_copy_cta))
-                                    }
+                                        label = stringResource(R.string.diagnostics_copy_cta),
+                                        icon = Icons.Filled.ContentCopy,
+                                        height = 44.dp,
+                                        modifier = Modifier.testTag("diagnostics_copy_button"),
+                                    )
                                 },
                                 dismissButton = {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        TextButton(
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        EmberGhostButton(
                                             onClick = {
                                                 BideoDiagnostics.clear()
                                                 diagnosticsReport = BideoDiagnostics.buildReportText()
                                             },
-                                            modifier = Modifier
-                                                .height(48.dp)
-                                                .testTag("diagnostics_clear_button"),
-                                        ) {
-                                            Text(stringResource(R.string.diagnostics_clear_cta))
-                                        }
-                                        TextButton(
+                                            label = stringResource(R.string.diagnostics_clear_cta),
+                                            height = 44.dp,
+                                            modifier = Modifier.testTag("diagnostics_clear_button"),
+                                        )
+                                        EmberGhostButton(
                                             onClick = { showDiagnosticsDialog = false },
-                                            modifier = Modifier
-                                                .height(48.dp)
-                                                .testTag("diagnostics_close_button"),
-                                        ) {
-                                            Text(stringResource(R.string.diagnostics_close_cta))
-                                        }
+                                            label = stringResource(R.string.diagnostics_close_cta),
+                                            height = 44.dp,
+                                            modifier = Modifier.testTag("diagnostics_close_button"),
+                                        )
                                     }
                                 },
                             )

@@ -680,100 +680,110 @@ private fun OfflineVoicePackCard(
     // The voice pack is no longer an add-on the user has to fetch: it is part of the installed app.
     // The card therefore reports status, and only offers an action when preparation failed.
     val settled = state is OfflineVoicePackState.Ready || state is OfflineVoicePackState.Bundled
-    Surface(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("offline_voice_pack_card"),
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.background,
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (settled) {
-                MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
-            } else {
-                MaterialTheme.colorScheme.outline
-            },
-        ),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp),
+            color = MaterialTheme.colorScheme.background,
+            border = BorderStroke(
+                width = 1.dp,
+                color = if (settled) {
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                } else {
+                    MaterialTheme.colorScheme.outline
+                },
+            ),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Row(
-                    modifier = Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Icon(
-                        imageVector = if (settled) Icons.Filled.CheckCircle else Icons.Filled.GraphicEq,
-                        contentDescription = null,
-                        tint = if (state is OfflineVoicePackState.Error) {
-                            MaterialTheme.colorScheme.error
-                        } else {
-                            MaterialTheme.colorScheme.primary
-                        },
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Column {
-                        Text(
-                            text = stringResource(R.string.offline_voice_title),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        val subtitle = when (state) {
-                            OfflineVoicePackState.Bundled ->
-                                stringResource(R.string.offline_voice_subtitle_bundled)
-                            is OfflineVoicePackState.Preparing ->
-                                stringResource(
-                                    R.string.offline_voice_subtitle_preparing,
-                                    state.percent,
-                                    state.preparedMb,
-                                    state.totalMb,
-                                )
-                            is OfflineVoicePackState.Ready ->
-                                stringResource(R.string.offline_voice_subtitle_ready, state.sizeMb)
-                            OfflineVoicePackState.Missing ->
-                                stringResource(R.string.offline_voice_subtitle_missing)
-                            is OfflineVoicePackState.Error -> state.message
-                        }
-                        Text(
-                            text = subtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = when (state) {
-                                is OfflineVoicePackState.Error -> MaterialTheme.colorScheme.error
-                                else -> MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                if (state is OfflineVoicePackState.Error) {
-                    Spacer(modifier = Modifier.width(6.dp))
-                    TextButton(
-                        onClick = onRetry,
-                        modifier = Modifier.testTag("offline_voice_retry_button"),
-                    ) {
-                        Text(text = stringResource(R.string.offline_voice_retry_cta))
-                    }
-                }
-            }
-            if (state is OfflineVoicePackState.Preparing) {
-                BideoProgressRail(
-                    fraction = (state.percent / 100f).coerceIn(0f, 1f),
-                    height = 6.dp,
                     modifier = Modifier.fillMaxWidth(),
-                )
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Icon(
+                            imageVector = if (settled) Icons.Filled.CheckCircle else Icons.Filled.GraphicEq,
+                            contentDescription = null,
+                            tint = if (state is OfflineVoicePackState.Error) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.primary
+                            },
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Column {
+                            Text(
+                                text = stringResource(R.string.offline_voice_title),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            val subtitle = when (state) {
+                                OfflineVoicePackState.Bundled ->
+                                    stringResource(R.string.offline_voice_subtitle_bundled)
+                                is OfflineVoicePackState.Preparing ->
+                                    stringResource(
+                                        R.string.offline_voice_subtitle_preparing,
+                                        state.percent,
+                                        state.preparedMb,
+                                        state.totalMb,
+                                    )
+                                is OfflineVoicePackState.Ready ->
+                                    stringResource(R.string.offline_voice_subtitle_ready, state.sizeMb)
+                                OfflineVoicePackState.Missing ->
+                                    stringResource(R.string.offline_voice_subtitle_missing)
+                                is OfflineVoicePackState.Error -> state.message
+                            }
+                            Text(
+                                text = subtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = when (state) {
+                                    is OfflineVoicePackState.Error -> MaterialTheme.colorScheme.error
+                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    if (state is OfflineVoicePackState.Error) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        TextButton(
+                            onClick = onRetry,
+                            modifier = Modifier.testTag("offline_voice_retry_button"),
+                        ) {
+                            Text(text = stringResource(R.string.offline_voice_retry_cta))
+                        }
+                    }
+                }
+                if (state is OfflineVoicePackState.Preparing) {
+                    BideoProgressRail(
+                        fraction = (state.percent / 100f).coerceIn(0f, 1f),
+                        height = 6.dp,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
+        }
+        if (state is OfflineVoicePackState.Preparing) {
+            BideoShimmer(
+                modifier = Modifier.matchParentSize(),
+                shape = RoundedCornerShape(14.dp),
+            )
         }
     }
 }
@@ -932,12 +942,24 @@ private fun QuickTogglePill(
     } else {
         MaterialTheme.colorScheme.onSurfaceVariant
     }
+    val pillShape = RoundedCornerShape(14.dp)
+    val interactionSource = remember { MutableInteractionSource() }
+    val tick = rememberBideoTick()
     Surface(
         modifier = modifier
             .height(48.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(14.dp),
+            .bideoPress(interactionSource)
+            .clip(pillShape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClick = {
+                    tick()
+                    onClick()
+                },
+            )
+            .bideoSelected(enabled),
+        shape = pillShape,
         color = if (enabled) {
             MaterialTheme.colorScheme.primary
         } else {

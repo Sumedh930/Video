@@ -108,6 +108,8 @@ private fun RecentVideoTile(
     val shape = RoundedCornerShape(BideoRadii.cardTight)
     val interactionSource = remember { MutableInteractionSource() }
     val tick = rememberBideoTick()
+    val deleteInteraction = remember { MutableInteractionSource() }
+    val deleteTick = rememberBideoTick()
     BideoCardRow(
         modifier = modifier
             .width(226.dp)
@@ -181,20 +183,36 @@ private fun RecentVideoTile(
             }
         }
 
-        IconButton(
-            onClick = onDelete,
+        Box(
             modifier = Modifier
-                .size(34.dp)
+                .size(44.dp)
+                .bideoPress(deleteInteraction)
                 .clip(CircleShape)
-                .background(Color(0xFF1A202C))
+                .clickable(
+                    interactionSource = deleteInteraction,
+                    indication = LocalIndication.current,
+                    onClick = {
+                        deleteTick()
+                        onDelete()
+                    },
+                )
                 .testTag("recent_video_delete_${video.jobId}"),
+            contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                imageVector = Icons.Filled.Close,
-                contentDescription = "Remove recent video",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(14.dp),
-            )
+            Box(
+                modifier = Modifier
+                    .size(30.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFF1A202C)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Close,
+                    contentDescription = "Remove recent video",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(14.dp),
+                )
+            }
         }
     }
 }

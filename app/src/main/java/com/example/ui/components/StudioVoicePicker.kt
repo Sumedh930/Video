@@ -1,10 +1,12 @@
 package com.example.ui.components
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,6 +35,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -148,6 +151,10 @@ private fun StudioVoiceCard(
 ) {
     val gradient = persona.swatchGradient()
     val cardShape = RoundedCornerShape(BideoRadii.cardTight)
+    val voicePreviewInteraction = remember { MutableInteractionSource() }
+    val voicePreviewTick = rememberBideoTick()
+    val selectInteraction = remember { MutableInteractionSource() }
+    val selectTick = rememberBideoTick()
 
     Box(
         modifier = modifier
@@ -159,6 +166,7 @@ private fun StudioVoiceCard(
                 ambientColor = EmberFlame.copy(alpha = 0.35f),
                 spotColor = EmberFlame.copy(alpha = 0.55f),
             )
+            .bideoPress(selectInteraction)
             .clip(cardShape)
             .background(SurfaceRaised)
             .background(BideoGradients.CardSheen)
@@ -167,7 +175,15 @@ private fun StudioVoiceCard(
                 brush = if (selected) BideoGradients.EmberBorder else BideoGradients.Hairline,
                 shape = cardShape,
             )
-            .clickable(onClick = onSelect),
+            .bideoSelected(selected)
+            .clickable(
+                interactionSource = selectInteraction,
+                indication = LocalIndication.current,
+                onClick = {
+                    selectTick()
+                    onSelect()
+                },
+            ),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Box(
@@ -212,39 +228,55 @@ private fun StudioVoiceCard(
                 Box(
                     modifier = Modifier
                         .align(Alignment.CenterEnd)
-                        .padding(end = 6.dp)
-                        .size(34.dp)
+                        .padding(end = 4.dp)
+                        .size(44.dp)
+                        .bideoPress(voicePreviewInteraction)
                         .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.42f))
-                        .clickable(onClick = onPreviewToggle)
+                        .clickable(
+                            interactionSource = voicePreviewInteraction,
+                            indication = LocalIndication.current,
+                            onClick = {
+                                voicePreviewTick()
+                                onPreviewToggle()
+                            },
+                        )
                         .testTag("voice_preview_${persona.apiValue}_button"),
                     contentAlignment = Alignment.Center,
                 ) {
-                    when {
-                        isLoading && LocalAnimateVisualPreviews.current -> {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                strokeWidth = 2.dp,
-                                color = Color.White,
-                            )
-                        }
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.42f))
+                            .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        when {
+                            isLoading && LocalAnimateVisualPreviews.current -> {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                    color = Color.White,
+                                )
+                            }
 
-                        isPreviewing -> {
-                            Icon(
-                                imageVector = Icons.Filled.Stop,
-                                contentDescription = "Stop ${persona.displayName(language)} voice sample",
-                                tint = Color.White,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
+                            isPreviewing -> {
+                                Icon(
+                                    imageVector = Icons.Filled.Stop,
+                                    contentDescription = "Stop ${persona.displayName(language)} voice sample",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
 
-                        else -> {
-                            Icon(
-                                imageVector = Icons.Filled.PlayArrow,
-                                contentDescription = "Hear ${persona.displayName(language)} voice sample",
-                                tint = Color.White,
-                                modifier = Modifier.size(18.dp),
-                            )
+                            else -> {
+                                Icon(
+                                    imageVector = Icons.Filled.PlayArrow,
+                                    contentDescription = "Hear ${persona.displayName(language)} voice sample",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
                         }
                     }
                 }

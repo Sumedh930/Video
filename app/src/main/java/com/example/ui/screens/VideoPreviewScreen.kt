@@ -11,7 +11,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -117,12 +119,16 @@ import com.example.ui.components.BideoCard
 import com.example.ui.components.bideoEnter
 import com.example.ui.components.EmberButton
 import com.example.ui.components.bideoFieldColors
+import com.example.ui.components.bideoPress
+import com.example.ui.components.BideoShimmer
+import com.example.ui.components.rememberBideoTick
 import com.example.ui.theme.BideoGradients
 import com.example.ui.theme.BideoRadii
 import com.example.ui.theme.BideoSpace
 import com.example.ui.theme.EmberAmber
 import com.example.ui.theme.EmberFlame
 import com.example.ui.theme.EmberTint
+import com.example.ui.theme.EyebrowStyle
 import com.example.ui.theme.Hairline
 import com.example.ui.theme.InkCanvas
 import kotlinx.coroutines.delay
@@ -445,7 +451,9 @@ fun VideoPreviewScreen(
                     )
                 }
 
-                IconButton(
+                PreviewChromeButton(
+                    icon = Icons.Filled.Share,
+                    contentDescription = stringResource(R.string.share_video_cta),
                     onClick = {
                         runCatching {
                             MediaDownloadHelper.shareVideoUrl(context, video.prompt, video.videoUrl)
@@ -453,14 +461,8 @@ fun VideoPreviewScreen(
                             onShareError("Unable to share video right now.")
                         }
                     },
-                    modifier = Modifier.testTag("share_video_button"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Share,
-                        contentDescription = stringResource(R.string.share_video_cta),
-                        tint = MaterialTheme.colorScheme.onSurface,
-                    )
-                }
+                    tag = "share_video_button",
+                )
 
                 PreviewChromeButton(
                     icon = Icons.Filled.Add,
@@ -549,10 +551,33 @@ fun VideoPreviewScreen(
                 }
 
                 if (isLoading && animatePreviews) {
-                    CircularProgressIndicator(
-                        color = Color.White,
-                        strokeWidth = 2.5.dp,
+                    BideoShimmer(
+                        modifier = Modifier.fillMaxSize(),
+                        shape = RoundedCornerShape(24.dp),
                     )
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(BideoSpace.sm),
+                    ) {
+                        CircularProgressIndicator(
+                            color = EmberAmber,
+                            strokeWidth = 2.5.dp,
+                            modifier = Modifier.size(30.dp),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(BideoRadii.pill))
+                                .background(Color.Black.copy(alpha = 0.55f))
+                                .border(1.dp, BideoGradients.Hairline, RoundedCornerShape(BideoRadii.pill))
+                                .padding(horizontal = BideoSpace.sm, vertical = 3.dp),
+                        ) {
+                            Text(
+                                text = "Loading preview",
+                                style = EyebrowStyle.copy(fontSize = 9.5.sp),
+                                color = Color.White.copy(alpha = 0.86f),
+                            )
+                        }
+                    }
                 }
 
                 if (playbackError != null) {
@@ -561,8 +586,9 @@ fun VideoPreviewScreen(
                         style = MaterialTheme.typography.bodyMedium,
                         color = Color.White,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(BideoRadii.control))
                             .background(Color.Black.copy(alpha = 0.72f))
+                            .border(1.dp, BideoGradients.Hairline, RoundedCornerShape(BideoRadii.control))
                             .clickable {
                                 retryAttempts = 0
                                 isLoading = true
@@ -575,36 +601,23 @@ fun VideoPreviewScreen(
                 }
 
                 // Top-right Mute pill
-                IconButton(
+                PreviewChromeButton(
+                    icon = if (isMuted) {
+                        Icons.AutoMirrored.Filled.VolumeOff
+                    } else {
+                        Icons.AutoMirrored.Filled.VolumeUp
+                    },
+                    contentDescription = if (isMuted) "Unmute" else "Mute",
                     onClick = {
                         val nextMuted = !isMuted
                         isMuted = nextMuted
                         exoPlayer?.volume = if (nextMuted) 0f else 1f
                     },
+                    tag = "video_mute_button",
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(6.dp)
-                        .testTag("video_mute_button"),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.42f)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = if (isMuted) {
-                                Icons.AutoMirrored.Filled.VolumeOff
-                            } else {
-                                Icons.AutoMirrored.Filled.VolumeUp
-                            },
-                            contentDescription = if (isMuted) "Unmute" else "Mute",
-                            tint = Color.White,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                }
+                        .padding(6.dp),
+                )
 
                 // Brief center play/pause overlay
                 androidx.compose.animation.AnimatedVisibility(
@@ -664,7 +677,15 @@ fun VideoPreviewScreen(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .background(Color.Black.copy(alpha = 0.34f))
+                        .background(
+                            Brush.verticalGradient(
+                                colorStops = arrayOf(
+                                    0f to Color.Transparent,
+                                    0.42f to Color.Black.copy(alpha = 0.42f),
+                                    1f to Color.Black.copy(alpha = 0.72f),
+                                ),
+                            ),
+                        )
                         .padding(horizontal = 12.dp, vertical = 2.dp),
                 ) {
                     Row(
@@ -907,14 +928,26 @@ private fun PlayerOverlayPill(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val shape = RoundedCornerShape(999.dp)
+    val interactionSource = remember { MutableInteractionSource() }
+    val tick = rememberBideoTick()
     Surface(
         modifier = modifier
             .height(34.dp)
-            .clip(RoundedCornerShape(999.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(999.dp),
+            .bideoPress(interactionSource)
+            .clip(shape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClick = {
+                    tick()
+                    onClick()
+                },
+            ),
+        shape = shape,
         color = if (active) EmberAmber else Color.Black.copy(alpha = 0.55f),
         contentColor = if (active) InkCanvas else Color.White,
+        border = if (active) null else BorderStroke(1.dp, BideoGradients.Hairline),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 10.dp),
@@ -1142,30 +1175,48 @@ private fun PreviewChromeButton(
     onClick: () -> Unit,
     tag: String,
     accent: Boolean = false,
+    modifier: Modifier = Modifier,
 ) {
     val shape = CircleShape
+    val interactionSource = remember { MutableInteractionSource() }
+    val tick = rememberBideoTick()
     Box(
-        modifier = Modifier
-            .size(40.dp)
+        modifier = modifier
+            .size(44.dp)
+            .bideoPress(interactionSource)
             .clip(shape)
-            .background(
-                if (accent) {
-                    Brush.linearGradient(listOf(EmberAmber, EmberFlame))
-                } else {
-                    Brush.linearGradient(listOf(Color(0xFF1A1F2B), Color(0xFF141924)))
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClick = {
+                    tick()
+                    onClick()
                 },
-                shape,
             )
-            .border(1.dp, BideoGradients.Hairline, shape)
-            .clickable(onClick = onClick)
             .testTag(tag),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = if (accent) Color(0xFF080A0F) else MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.size(19.dp),
-        )
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(shape)
+                .background(
+                    if (accent) {
+                        Brush.linearGradient(listOf(EmberAmber, EmberFlame))
+                    } else {
+                        Brush.linearGradient(listOf(Color(0xFF1A1F2B), Color(0xFF141924)))
+                    },
+                    shape,
+                )
+                .border(1.dp, BideoGradients.Hairline, shape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = if (accent) InkCanvas else MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(19.dp),
+            )
+        }
     }
 }

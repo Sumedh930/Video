@@ -256,6 +256,10 @@ fun VideoPlayerCard(
                 }
 
                 if (isLoading && LocalAnimateVisualPreviews.current) {
+                    BideoShimmer(
+                        modifier = Modifier.fillMaxSize(),
+                        shape = RoundedCornerShape(16.dp),
+                    )
                     CircularProgressIndicator(
                         color = Color.White,
                         strokeWidth = 2.5.dp,

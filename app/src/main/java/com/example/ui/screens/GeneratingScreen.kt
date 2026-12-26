@@ -40,7 +40,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -67,6 +66,7 @@ import com.example.ui.components.BideoDivider
 import com.example.ui.components.BideoProgressRail
 import com.example.ui.components.LocalAnimateVisualPreviews
 import com.example.ui.components.bideoEnter
+import com.example.ui.components.EmberGhostButton
 import com.example.ui.components.rememberBideoReducedMotion
 import com.example.ui.theme.AuroraCyan
 import com.example.ui.theme.BideoGradients
@@ -141,18 +141,12 @@ fun GeneratingScreen(
                         modifier = Modifier.testTag("generating_header_title"),
                     )
                 }
-                TextButton(
+                EmberGhostButton(
                     onClick = onCancel,
-                    modifier = Modifier
-                        .height(48.dp)
-                        .testTag("cancel_generation_button"),
-                ) {
-                    Text(
-                        text = stringResource(R.string.cancel_cta),
-                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                    label = stringResource(R.string.cancel_cta),
+                    height = 40.dp,
+                    modifier = Modifier.testTag("cancel_generation_button"),
+                )
             }
 
             Spacer(modifier = Modifier.height(22.dp))
