@@ -1424,6 +1424,60 @@ def _build_gemini_director_tts_prompt(
     )
 
 
+def edge_voice_for(language: str, voice_persona: str) -> str:
+    """Azure neural voice name for the free Edge TTS tier (gender-locked per persona)."""
+    lang_key = (language or "English").strip().title()
+    if lang_key not in EDGE_PERSONA_VOICE_MAP:
+        lang_key = "Hindi" if lang_key.lower().startswith("hin") else "English"
+    voices = EDGE_PERSONA_VOICE_MAP[lang_key]
+    persona_key = (voice_persona or "storyteller").strip().lower()
+    return voices.get(persona_key, voices["storyteller"])
+
+
+async def _try_edge_tts(
+    narration: str,
+    language: str,
+    voice_persona: str,
+    voice_speed: float,
+    output_mp3: Path,
+) -> bool:
+    """
+    Free Azure neural voiceover through the public Edge TTS endpoint - no API key, no quota.
+
+    Last-resort studio tier: the self-hosted GitHub spaces (Chatterbox / Kokoro) come and go,
+    and Kokoro has no Hindi lexicon at all, so without this tier a Hindi reel could fail
+    outright even though a perfectly usable neural voice is available for free.
+    """
+    text = (narration or "").strip()
+    if not text:
+        return False
+
+    voice = edge_voice_for(language, voice_persona)
+    rate_pct = int(round((voice_speed - 1.0) * 100))
+    rate = f"{rate_pct:+d}%" if rate_pct else "+0%"
+    tmp_path = output_mp3.with_suffix(".edge.mp3")
+
+    try:
+        await edge_tts.Communicate(text, voice, rate=rate).save(str(tmp_path))
+    except Exception as exc:
+        logger.warning("Edge TTS failed (voice=%s): %s", voice, exc)
+        tmp_path.unlink(missing_ok=True)
+        return False
+
+    if not tmp_path.exists() or tmp_path.stat().st_size < 512:
+        tmp_path.unlink(missing_ok=True)
+        return False
+
+    duration = await _probe_audio_duration(tmp_path)
+    if duration <= 0.1:
+        logger.warning("Edge TTS produced no playable audio for '%s'", text[:48])
+        tmp_path.unlink(missing_ok=True)
+        return False
+
+    tmp_path.replace(output_mp3)
+    return True
+
+
 async def _try_gemini_tts(
     client: httpx.AsyncClient,
     narration: str,
@@ -1543,6 +1597,7 @@ async def synthesize_scene_audio(
     1. GitHub `resemble-ai/chatterbox` (Chatterbox Multilingual / English)
     2. GitHub `hexgrad/kokoro` (Kokoro-82M — local KOKORO_API_URL or public Kokoro Space)
     3. Actor-directed Gemini 3.1 Flash TTS (`gemini-3.1-flash-tts-preview`) backup
+    4. Free Azure neural Edge TTS, so a Hindi scene is never left without a voice
     """
     persona_key = (voice_persona or "storyteller").strip().lower()
 
@@ -1577,11 +1632,19 @@ async def synthesize_scene_audio(
             if locked_engine == "gemini_tts":
                 raise RuntimeError("Locked Gemini 3.1 Flash TTS engine failed mid-video.")
 
+        if locked_engine in (None, "edge"):
+            if await _try_edge_tts(narration, language, persona_key, voice_speed, output_mp3):
+                dur = await _probe_audio_duration(output_mp3)
+                dur = dur if dur > 0.1 else max(2.2, len(narration.split()) * 0.42)
+                return dur, _estimate_word_timings(narration, dur)
+            if locked_engine == "edge":
+                raise RuntimeError("Locked Edge studio TTS engine failed mid-video.")
+
     raise RuntimeError("No studio voice engine produced audio for this scene.")
 
 
 async def synthesize_scenes_with_locked_voice(
-    scenes: List[ScenePlan],
+    scenes: List[SceneScript],
     voice: str,
     workdir: Path,
     language: str,
@@ -1594,12 +1657,16 @@ async def synthesize_scenes_with_locked_voice(
     Synthesizes all scenes using ONE locked zero-key open-source studio voice engine (NO ElevenLabs, NO normal TTS).
     - Female personas (`warm_female`, `calm_clear`): Kokoro-82M (`hexgrad/kokoro`) -> Chatterbox -> Gemini 3.1 Flash TTS
     - Male personas (`storyteller`, `energetic`, `cinematic_deep`): Chatterbox (`resemble-ai/chatterbox`) -> Kokoro -> Gemini 3.1 Flash TTS
+
+    Free Edge TTS is always appended last so one dead Hugging Face space cannot fail a whole reel.
     """
     persona_key = (voice_persona or "storyteller").strip().lower()
     is_female = persona_key in ("warm_female", "calm_clear")
     candidate_engines: List[str] = ["kokoro", "chatterbox"] if is_female else ["chatterbox", "kokoro"]
     if gemini_rotator.ordered_candidates():
         candidate_engines.append("gemini_tts")
+    # Key-free safety net, and the only tier that reliably speaks Devanagari.
+    candidate_engines.append("edge")
 
     last_error: Optional[Exception] = None
     for engine in candidate_engines:
