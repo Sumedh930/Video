@@ -145,8 +145,11 @@ keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androi
 `assembleDebug` first runs `:app:fetchSupertonicVoiceAssets`, which downloads the pinned Supertonic 3
 INT8 weights from Hugging Face, verifies every file against its SHA-256 and stages them into
 `assets/voices/supertonic3/`. The weights are never committed; they are cached in `.voice-cache/`
-(gitignored) so rebuilds stay offline. The debug APK is therefore ~310 MB — that is the voice, not
-the code. To build without it (fast CI passes, UI work) use:
+(gitignored) so rebuilds stay offline. The debug APK lands at **~190 MB**: the weights and the native
+libraries are deflated inside it (the app copies the voice pack out to internal storage before ONNX
+Runtime opens it, so nothing has to stay uncompressed), and the 32-bit `x86` emulator ABI is not
+packaged — installs run on `arm64-v8a`, `armeabi-v7a` or `x86_64`. To build without the voice
+(fast CI passes, UI work) use:
 
 ```bash
 ./gradlew assembleDebug -PskipVoiceAssets=true   # the app reports the voice as missing

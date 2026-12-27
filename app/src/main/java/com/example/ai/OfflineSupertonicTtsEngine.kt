@@ -54,6 +54,21 @@ internal val SUPERTONIC_PACK_FILES = listOf(
 internal val SUPERTONIC_PACK_ASSET_FILES = SUPERTONIC_PACK_FILES + "LICENSE"
 
 /**
+ * Uncompressed size of each pinned pack file, in bytes. Only used to label the first-run "Preparing
+ * voice" progress: assets deflated inside the APK have no `openFd` length to read.
+ */
+internal val SUPERTONIC_PACK_SIZE_BYTES: Map<String, Long> = mapOf(
+    "duration_predictor.int8.onnx" to 3_700_147L,
+    "text_encoder.int8.onnx" to 36_416_150L,
+    "vector_estimator.int8.onnx" to 78_400_833L,
+    "vocoder.int8.onnx" to 25_991_073L,
+    "tts.json" to 8_253L,
+    "unicode_indexer.bin" to 262_144L,
+    "voice.bin" to 517_168L,
+    "LICENSE" to 1_070L,
+)
+
+/**
  * States of the built-in studio voice. There is nothing to download any more: the weights ship in
  * the APK, so [Bundled] already means "unlimited voice, coming online in a few seconds".
  * [Preparing] is a local unpack from the APK, and [Missing] only happens in deliberately
@@ -489,20 +504,14 @@ class OfflineSupertonicTtsEngine(private val context: Context) {
         }
     }
 
+    /**
+     * Byte length of one packaged file, for the prepare-progress label only. Compressed assets cannot
+     * be `openFd`-stat'd, so the pinned pack's sizes are the fallback — the build asserts their
+     * SHA-256, so they cannot silently drift.
+     */
     private fun assetLengthBytes(name: String): Long = runCatching {
         appContext.assets.openFd("$ASSET_DIR/$name").use { it.length }
-    }.getOrDefault(0L).takeIf { it > 0L } ?: runCatching {
-        appContext.assets.open("$ASSET_DIR/$name").use { input ->
-            var count = 0L
-            val buffer = ByteArray(128 * 1024)
-            while (true) {
-                val read = input.read(buffer)
-                if (read <= 0) break
-                count += read
-            }
-            count
-        }
-    }.getOrDefault(0L)
+    }.getOrDefault(0L).takeIf { it > 0L } ?: SUPERTONIC_PACK_SIZE_BYTES[name] ?: 0L
 
     private fun modelDirReady(dir: File): Boolean {
         if (!File(dir, READY_MARKER).exists()) return false

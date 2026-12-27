@@ -62,6 +62,13 @@ android {
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
+    // ONNX Runtime + sherpa-onnx ship 4 ABIs (~141 MB of native code) and the app needs at least
+    // ~140 MB of free storage for the unpacked voice model anyway, so the 32-bit x86 emulator ABI
+    // is dropped: real phones are arm64 (or legacy armeabi-v7a) and modern emulators are x86_64.
+    ndk {
+      abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+    }
+
     buildConfigField("String", "BACKEND_URL", "\"${resolveBackendBaseUrl()}\"")
   }
 
@@ -126,9 +133,14 @@ android {
     includeInApk = false
     includeInBundle = true
   }
-  androidResources {
-    // INT8 ONNX weights are effectively incompressible, so deflating them only slows the build down.
-    noCompress += listOf("onnx", "bin")
+  // The voice pack is copied out to internal storage before ONNX Runtime opens it, so the weights do
+  // not need to stay uncompressed inside the APK: measured on the pinned INT8 pack, deflating them
+  // saves ~20 MB (they compress ~0.85x, not "incompressible"). Letting the native libraries deflate
+  // saves ~64 MB more. Both cost a little first-launch CPU instead of download bytes.
+  packaging {
+    jniLibs {
+      useLegacyPackaging = true
+    }
   }
 }
 

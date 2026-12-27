@@ -2123,6 +2123,13 @@ class AnimationAndTextStyleTest {
         assertTrue(staged.resolve("text_encoder.int8.onnx").length() > 30_000_000L)
         assertTrue(staged.resolve("vocoder.int8.onnx").length() > 20_000_000L)
         assertTrue(staged.resolve("LICENSE").length() > 100L)
+
+        // The pack ships deflated inside the APK (that is ~20 MB off the download), so its assets have
+        // no openFd length to read and the progress label falls back to these pinned byte sizes.
+        assertEquals(
+            com.example.ai.SUPERTONIC_PACK_SIZE_BYTES,
+            com.example.ai.SUPERTONIC_PACK_ASSET_FILES.associateWith { staged.resolve(it).length() },
+        )
     }
 
     @Test
