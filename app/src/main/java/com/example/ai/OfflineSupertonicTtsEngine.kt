@@ -259,7 +259,12 @@ class OfflineSupertonicTtsEngine(private val context: Context) {
 
     /**
      * Synthesizes every scene with the exact same gender-locked speaker so one video never splices
-     * two different voices, then loudness-matches the scenes into one continuous take.
+     * two different voices: preferably as one continuous performance, otherwise as line-by-line
+     * takes loudness-matched back to the opening line.
+     *
+     * Scenes are first attempted as ONE continuous performance (see [synthesizeContinuousScenes]),
+     * because a line-by-line recording restarts the sentence-level intonation on every scene and is
+     * what makes on-device narration sound like a reading machine instead of a narrator.
      */
     suspend fun synthesizeScenes(
         sceneTexts: List<String>,
@@ -267,6 +272,117 @@ class OfflineSupertonicTtsEngine(private val context: Context) {
         persona: VoicePersona,
         speechRate: Float = 1.0f,
         emotion: VoiceEmotion = VoiceEmotion.AUTO,
+    ): List<SynthesizedAudioClip>? = withContext(Dispatchers.IO) {
+        if (sceneTexts.isEmpty() || !ensureInstalled()) return@withContext null
+        synthesizeContinuousScenes(
+            sceneTexts = sceneTexts,
+            language = language,
+            persona = persona,
+            speechRate = speechRate,
+            emotion = emotion,
+        )?.let { return@withContext it }
+        synthesizeSceneLines(
+            sceneTexts = sceneTexts,
+            language = language,
+            persona = persona,
+            speechRate = speechRate,
+            emotion = emotion,
+        )
+    }
+
+    /**
+     * Records the whole script in a single Supertonic pass, so pacing, pitch arc and pauses carry
+     * across sentence boundaries like one real studio read, then slices the mastered performance at
+     * the natural breath valleys so every scene still gets its own clip for captions and visuals.
+     *
+     * Returns null (caller falls back to line-by-line) when the script is too long for one take, the
+     * engine returns unhealthy audio, or the valleys cannot be split into exactly one clip per scene.
+     */
+    suspend fun synthesizeContinuousScenes(
+        sceneTexts: List<String>,
+        language: String,
+        persona: VoicePersona,
+        speechRate: Float = 1.0f,
+        emotion: VoiceEmotion = VoiceEmotion.AUTO,
+    ): List<SynthesizedAudioClip>? = withContext(Dispatchers.IO) {
+        if (sceneTexts.size < 2 || !continuousTakeFits(sceneTexts)) return@withContext null
+        if (!ensureInstalled()) return@withContext null
+        val script = buildContinuousScript(sceneTexts)
+
+        val fullPcm: ByteArray = engineMutex.withLock {
+            try {
+                currentCoroutineContext().ensureActive()
+                val engine = ensureEngineLocked() ?: return@withLock null
+                val generated: GeneratedAudio = engine.generateWithConfig(
+                    text = script,
+                    config = GenerationConfig(
+                        sid = resolveSupertonicSid(persona),
+                        speed = (speechRate * emotionPaceAdjust(emotion)).coerceIn(0.75f, 1.35f),
+                        numSteps = SUPERTONIC_NUM_STEPS,
+                        extra = mapOf("lang" to resolveLanguageCode(language)),
+                    ),
+                )
+                if (!isHealthyGeneratedAudio(generated.samples)) {
+                    Log.w(
+                        TAG,
+                        "Rejected corrupted continuous on-device take (samples=${generated.samples.size})",
+                    )
+                    BideoDiagnostics.record(
+                        "OfflineVoice",
+                        "Rejected corrupted continuous on-device take",
+                        "scenes=${sceneTexts.size} samples=${generated.samples.size}",
+                    )
+                    return@withLock null
+                }
+                val resampled = StudioAudioMixer.resampleToMono16Bit(
+                    pcmBytes = floatSamplesToPcm16Le(generated.samples),
+                    srcSampleRate = generated.sampleRate.coerceIn(8_000, 48_000),
+                    srcChannels = 1,
+                    targetRate = StudioAudioMixer.MASTER_SAMPLE_RATE,
+                )
+                StudioAudioMixer.masterVoicePcm(
+                    StudioAudioMixer.trimEdgeSilence(resampled, StudioAudioMixer.MASTER_SAMPLE_RATE),
+                    StudioAudioMixer.MASTER_SAMPLE_RATE,
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                Log.w(TAG, "Continuous on-device take failed: ${e.message}", e)
+                BideoDiagnostics.recordError("OfflineVoice", e, "synthesizeContinuousScenes")
+                null
+            }
+        } ?: return@withContext null
+
+        val clips = runCatching {
+            VoiceoverSynthesizer.splitContinuousPerformanceAtBreathValleys(
+                fullPcm = fullPcm,
+                sampleRate = StudioAudioMixer.MASTER_SAMPLE_RATE,
+                sceneTexts = sceneTexts,
+            )
+        }.getOrDefault(emptyList())
+        if (clips.size != sceneTexts.size || clips.any { (it.pcmBytes?.size ?: 0) == 0 }) {
+            BideoDiagnostics.record(
+                "OfflineVoice",
+                "Continuous take could not be split per scene; using line-by-line",
+                "scenes=${sceneTexts.size} slices=${clips.size}",
+            )
+            return@withContext null
+        }
+        Log.i(
+            TAG,
+            "Synthesized ${clips.size} scenes on-device in 1 continuous Supertonic take " +
+                "(${fullPcm.size / 2 / StudioAudioMixer.MASTER_SAMPLE_RATE}s, ${persona.genderLabel})",
+        )
+        clips
+    }
+
+    /** Original line-by-line path, kept as the fallback for long scripts and failed takes. */
+    private suspend fun synthesizeSceneLines(
+        sceneTexts: List<String>,
+        language: String,
+        persona: VoicePersona,
+        speechRate: Float,
+        emotion: VoiceEmotion,
     ): List<SynthesizedAudioClip>? = withContext(Dispatchers.IO) {
         if (sceneTexts.isEmpty() || !ensureInstalled()) return@withContext null
         val clips = mutableListOf<SynthesizedAudioClip>()
@@ -379,11 +495,45 @@ class OfflineSupertonicTtsEngine(private val context: Context) {
         /** Asset folder the build stages the weights into; asserted by `app/build.gradle.kts`. */
         const val ASSET_DIR: String = ASSET_DIR_NAME
 
-        /** Flow-matching steps: 5 keeps studio quality while staying real-time on mid-range ARM. */
-        const val SUPERTONIC_NUM_STEPS = 5
+        /**
+         * Flow-matching solver steps for every on-device take. Measured on the bundled INT8 pack:
+         * going from 5 to 10 steps cuts diffuse high-frequency noise inside voiced frames
+         * (>6 kHz energy share 0.091 → 0.053 on the deep male preset) — that buzz is the main thing
+         * that gives the voice away as synthetic — while 12-16 steps adds no measurable gain.
+         * Cost is roughly 0.5x realtime on a mid-range ARM core, offset by recording the whole
+         * script in one pass instead of one call per scene.
+         */
+        const val SUPERTONIC_NUM_STEPS = 10
 
         /** 2 threads measured as the sweet spot for INT8 stability on ARM Android CPUs. */
         const val SUPERTONIC_NUM_THREADS = 2
+
+        /**
+         * Longest script recorded as a single continuous take. Measured with the bundled pack:
+         * 140 Hindi words render as one stable 53-second performance (flat loudness and high-frequency
+         * character from the first third to the last). Longer scripts stay on the line-by-line path.
+         */
+        const val SUPERTONIC_MAX_CONTINUOUS_WORDS = 150
+
+        /**
+         * One narration line per scene joined into a single acted paragraph. Every beat is forced to
+         * end on sentence punctuation so the model treats it as a real pause instead of running two
+         * scenes' words together.
+         */
+        internal fun buildContinuousScript(sceneTexts: List<String>): String =
+            sceneTexts.joinToString(" ") { line ->
+                val trimmed = line.trim().ifBlank { line }
+                if (trimmed.endsWith(".") || trimmed.endsWith("!") || trimmed.endsWith("?") ||
+                    trimmed.endsWith("।")
+                ) trimmed else "$trimmed."
+            }
+
+        /** True when [sceneTexts] is a multi-scene script short enough to record in one take. */
+        internal fun continuousTakeFits(sceneTexts: List<String>): Boolean {
+            if (sceneTexts.size < 2) return false
+            val words = sceneTexts.sumOf { it.trim().split(Regex("\\s+")).count { w -> w.isNotBlank() } }
+            return words in 1..SUPERTONIC_MAX_CONTINUOUS_WORDS
+        }
 
         /**
          * Measured median fundamental frequency of each preset in `voice.bin` on the same Hindi

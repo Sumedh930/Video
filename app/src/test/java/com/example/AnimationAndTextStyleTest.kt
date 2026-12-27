@@ -1953,6 +1953,38 @@ class AnimationAndTextStyleTest {
     }
 
     @Test
+    fun onDeviceSupertonicEngine_recordsShortScriptsAsOneContinuousTakeAndStaysAboveTheQualityFloor() {
+        // 1. Flow-matching steps must stay at the measured quality plateau; dropping back to the old
+        //    5-step setting reintroduces the high-frequency buzz that makes the voice sound synthetic.
+        assertEquals(10, com.example.ai.OfflineSupertonicTtsEngine.SUPERTONIC_NUM_STEPS)
+
+        // 2. A multi-scene script inside the budget is eligible for the single continuous take.
+        val scenes = listOf(
+            "रात में अचानक मैजिक हुआ",
+            "पूरा शहर एक पल के लिए रुक गया",
+            "अब तुम्हारा वक़्त मेरा है।",
+        )
+        assertTrue(com.example.ai.OfflineSupertonicTtsEngine.continuousTakeFits(scenes))
+
+        // 3. One scene has nothing to join, and an over-long script must stay on line-by-line so a
+        //    single take never grows past the memory and wait-time budget.
+        assertFalse(com.example.ai.OfflineSupertonicTtsEngine.continuousTakeFits(listOf("सिर्फ एक ही दृश्य")))
+        assertFalse(com.example.ai.OfflineSupertonicTtsEngine.continuousTakeFits(emptyList()))
+        val tooLong = List(31) { "यह दृश्य जानबूझकर लंबा लिखा गया है ताकि शब्द सीमा पार हो जाए" }
+        assertFalse(com.example.ai.OfflineSupertonicTtsEngine.continuousTakeFits(tooLong))
+
+        // 4. Every beat is forced onto sentence punctuation so the model hears a real pause instead
+        //    of running one scene's last word into the next scene's first word.
+        val script = com.example.ai.OfflineSupertonicTtsEngine.buildContinuousScript(scenes)
+        assertEquals("रात में अचानक मैजिक हुआ. पूरा शहर एक पल के लिए रुक गया. अब तुम्हारा वक़्त मेरा है।", script)
+        assertEquals(
+            "Dramatic beats keep their own mark",
+            "रुक जाओ! आगे बढ़ो.",
+            com.example.ai.OfflineSupertonicTtsEngine.buildContinuousScript(listOf("रुक जाओ!", "आगे बढ़ो")),
+        )
+    }
+
+    @Test
     fun bundledVoicePack_isStagedIntoApkAssetsSoAFreshInstallNeedsNoDownload() {
         // The Gradle task owns the asset folder name, the engine owns the path it opens. This test is
         // the seam between them: it reads the merged assets the APK is actually packaged from.
