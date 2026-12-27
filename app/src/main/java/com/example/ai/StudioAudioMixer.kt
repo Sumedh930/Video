@@ -227,6 +227,95 @@ object StudioAudioMixer {
     }
 
     /**
+     * Emotional performance colour, applied on top of [masterVoicePcm] so the built-in voice reads as
+     * an acted take instead of one fixed neutral timbre:
+     * 1. low body weight at 170 Hz — the "chest" of a grave or intimate read
+     * 2. presence at 2.4 kHz — intelligibility and push for an energetic read
+     * 3. air at 7.5 kHz — sheen that excitement opens up and cinematic gravity pulls back
+     * 4. a small damped room tail, loudness-matched to the dry signal so the voice never jumps in level
+     *
+     * Zero on every parameter returns the input bytes untouched, so the AUTO profile costs nothing.
+     */
+    fun applyEmotionColour(
+        pcmBytes: ByteArray,
+        sampleRate: Int = MASTER_SAMPLE_RATE,
+        warmthDb: Float = 0f,
+        presenceDb: Float = 0f,
+        airDb: Float = 0f,
+        roomWet: Float = 0f,
+        roomDecayMs: Int = 0,
+    ): ByteArray {
+        if (pcmBytes.size < 8) return pcmBytes
+        if (warmthDb == 0f && presenceDb == 0f && airDb == 0f && roomWet <= 0f) return pcmBytes
+
+        val samples = pcm16ToFloats(pcmBytes)
+        if (warmthDb != 0f) applyPeakingEqInPlace(samples, sampleRate, freqHz = 170.0, q = 0.80, gainDb = warmthDb.toDouble())
+        if (presenceDb != 0f) applyPeakingEqInPlace(samples, sampleRate, freqHz = 2400.0, q = 1.00, gainDb = presenceDb.toDouble())
+        if (airDb != 0f) applyPeakingEqInPlace(samples, sampleRate, freqHz = 7500.0, q = 0.70, gainDb = airDb.toDouble())
+        if (roomWet > 0f && roomDecayMs >= 80) applyRoomInPlace(samples, sampleRate, roomWet, roomDecayMs)
+
+        // Keep the take click-free and inside the codec ceiling even with a hot EQ/room setting.
+        for (i in samples.indices) {
+            val v = samples[i]
+            samples[i] = if (!v.isFinite()) 0f else transparentLimit(v)
+        }
+        return floatsToPcm16(samples)
+    }
+
+    /**
+     * Cheap diffuse room: 18 ms predelay plus four damped parallel comb filters (29/37/41/53 ms base
+     * delays, prime offsets so no modal ringing builds up), summed and loudness-matched to the dry
+     * voice before the wet mix is crossfaded in.
+     */
+    private fun applyRoomInPlace(
+        samples: FloatArray,
+        sampleRate: Int,
+        wet: Float,
+        decayMs: Int,
+    ) {
+        val mix = wet.coerceIn(0f, 0.40f)
+        val decaySamples = max(1, (sampleRate * decayMs / 1000.0).toInt())
+        val preDelay = (sampleRate * 0.018f).toInt().coerceAtLeast(1)
+        // -60 dB of decay spread over one comb delay period.
+        val dampCoef = exp(-2.0 * PI * 4200.0 / sampleRate.toDouble()).toFloat()
+        val baseMs = intArrayOf(29, 37, 41, 53)
+        val wetSum = DoubleArray(samples.size)
+
+        for (tap in baseMs.indices) {
+            val delay = max(2, (sampleRate * baseMs[tap] / 1000.0).toInt() + tap * 7)
+            val feedback = Math.pow(0.001, delay.toDouble() / decaySamples).toFloat()
+            val buffer = FloatArray(delay)
+            var index = 0
+            var dampStore = 0f
+            for (i in samples.indices) {
+                val delayed = buffer[index]
+                dampStore = (1f - dampCoef) * delayed + dampCoef * dampStore
+                buffer[index] = samples[i] + feedback * dampStore
+                val echoAt = i + preDelay
+                if (echoAt < samples.size) wetSum[echoAt] += delayed.toDouble()
+                index = if (index + 1 >= delay) 0 else index + 1
+            }
+        }
+
+        var dryEnergy = 0.0
+        var wetEnergy = 0.0
+        for (i in samples.indices) {
+            dryEnergy += samples[i].toDouble() * samples[i]
+            wetEnergy += wetSum[i] / baseMs.size
+        }
+        val dryRms = sqrt(dryEnergy / samples.size).toFloat()
+        val wetRms = sqrt(wetEnergy / samples.size).toFloat()
+        val wetGain = if (wetRms > 0.000001f) (dryRms / wetRms).coerceAtMost(4f) else 0f
+
+        val fade = min(samples.size / 4, (sampleRate * 0.030f).toInt())
+        for (i in samples.indices) {
+            val ramp = if (i < fade) i.toFloat() / fade.coerceAtLeast(1) else 1f
+            val wetSample = (wetSum[i] / baseMs.size * wetGain * ramp).toFloat()
+            samples[i] = samples[i] * (1f - mix) + wetSample * mix
+        }
+    }
+
+    /**
      * Split-band dynamic de-esser centered at 6.8 kHz (Q=1.6).
      * Only attenuates harsh high-frequency sibilant spikes relative to overall speech energy
      * so vowels stay bright and open while sharp `स/श/ष` and `s/sh` sounds feel silky.

@@ -39,7 +39,10 @@ The app ships **two rendering pipelines** and picks between them automatically:
 - Procedural SFX layer (whooshes, hits, pops) on scene beats
 - **Built-in studio voice — nothing to download after install.** Supertonic 3 INT8 (~139 MB of weights)
   is packaged inside the APK and runs fully on-device through sherpa-onnx: no API key, no quota, no
-  network. Hindi, Hinglish and English, with 5 gender-locked personas
+  network. Hindi, Hinglish and English, with 5 gender-locked personas. The whole script is recorded as
+  one continuous take (so the pitch arc and breaths carry across scenes) and each emotion profile —
+  Auto, Cinema, Dramatic, Excited, Intimate — re-punctuates the beats, re-times the read and re-colours
+  the take (body / presence / air plus a small loudness-matched room)
   (`app/src/main/java/com/example/ai/OfflineSupertonicTtsEngine.kt`)
 
 **Reliability**

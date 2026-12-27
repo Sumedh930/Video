@@ -235,7 +235,16 @@ class OfflineSupertonicTtsEngine(private val context: Context) {
                     targetRate = StudioAudioMixer.MASTER_SAMPLE_RATE,
                 )
                 val trimmed = StudioAudioMixer.trimEdgeSilence(resampled, StudioAudioMixer.MASTER_SAMPLE_RATE)
-                val mastered = StudioAudioMixer.masterVoicePcm(trimmed, StudioAudioMixer.MASTER_SAMPLE_RATE)
+                val performance = emotionPerformance(emotion)
+                val mastered = StudioAudioMixer.applyEmotionColour(
+                    pcmBytes = StudioAudioMixer.masterVoicePcm(trimmed, StudioAudioMixer.MASTER_SAMPLE_RATE),
+                    sampleRate = StudioAudioMixer.MASTER_SAMPLE_RATE,
+                    warmthDb = performance.warmthDb,
+                    presenceDb = performance.presenceDb,
+                    airDb = performance.airDb,
+                    roomWet = performance.roomWet,
+                    roomDecayMs = performance.roomDecayMs,
+                )
                 val bytesPerSec = StudioAudioMixer.MASTER_SAMPLE_RATE * 2
                 val durationMs = ((mastered.size.toLong() * 1000L) / bytesPerSec.coerceAtLeast(1))
                     .coerceIn(900L, maxDurationMs)
@@ -307,7 +316,8 @@ class OfflineSupertonicTtsEngine(private val context: Context) {
     ): List<SynthesizedAudioClip>? = withContext(Dispatchers.IO) {
         if (sceneTexts.size < 2 || !continuousTakeFits(sceneTexts)) return@withContext null
         if (!ensureInstalled()) return@withContext null
-        val script = buildContinuousScript(sceneTexts)
+        val script = buildContinuousScript(sceneTexts, emotion)
+        val performance = emotionPerformance(emotion)
 
         val fullPcm: ByteArray = engineMutex.withLock {
             try {
@@ -340,9 +350,17 @@ class OfflineSupertonicTtsEngine(private val context: Context) {
                     srcChannels = 1,
                     targetRate = StudioAudioMixer.MASTER_SAMPLE_RATE,
                 )
-                StudioAudioMixer.masterVoicePcm(
-                    StudioAudioMixer.trimEdgeSilence(resampled, StudioAudioMixer.MASTER_SAMPLE_RATE),
-                    StudioAudioMixer.MASTER_SAMPLE_RATE,
+                StudioAudioMixer.applyEmotionColour(
+                    pcmBytes = StudioAudioMixer.masterVoicePcm(
+                        StudioAudioMixer.trimEdgeSilence(resampled, StudioAudioMixer.MASTER_SAMPLE_RATE),
+                        StudioAudioMixer.MASTER_SAMPLE_RATE,
+                    ),
+                    sampleRate = StudioAudioMixer.MASTER_SAMPLE_RATE,
+                    warmthDb = performance.warmthDb,
+                    presenceDb = performance.presenceDb,
+                    airDb = performance.airDb,
+                    roomWet = performance.roomWet,
+                    roomDecayMs = performance.roomDecayMs,
                 )
             } catch (e: CancellationException) {
                 throw e
@@ -386,10 +404,10 @@ class OfflineSupertonicTtsEngine(private val context: Context) {
     ): List<SynthesizedAudioClip>? = withContext(Dispatchers.IO) {
         if (sceneTexts.isEmpty() || !ensureInstalled()) return@withContext null
         val clips = mutableListOf<SynthesizedAudioClip>()
-        for (line in sceneTexts) {
+        sceneTexts.forEachIndexed { index, line ->
             currentCoroutineContext().ensureActive()
             val clip = synthesizeLine(
-                text = line,
+                text = withEmotionBeatCue(line, emotion, isFinalBeat = index == sceneTexts.lastIndex),
                 language = language,
                 persona = persona,
                 speechRate = speechRate,
@@ -516,17 +534,19 @@ class OfflineSupertonicTtsEngine(private val context: Context) {
         const val SUPERTONIC_MAX_CONTINUOUS_WORDS = 150
 
         /**
-         * One narration line per scene joined into a single acted paragraph. Every beat is forced to
-         * end on sentence punctuation so the model treats it as a real pause instead of running two
-         * scenes' words together.
+         * One narration line per scene joined into a single acted paragraph. Every beat is forced onto
+         * sentence punctuation so the model treats it as a real pause instead of running two scenes'
+         * words together, and every non-final beat carries the selected emotion's cue.
          */
-        internal fun buildContinuousScript(sceneTexts: List<String>): String =
-            sceneTexts.joinToString(" ") { line ->
-                val trimmed = line.trim().ifBlank { line }
-                if (trimmed.endsWith(".") || trimmed.endsWith("!") || trimmed.endsWith("?") ||
-                    trimmed.endsWith("।")
-                ) trimmed else "$trimmed."
+        internal fun buildContinuousScript(
+            sceneTexts: List<String>,
+            emotion: VoiceEmotion = VoiceEmotion.AUTO,
+        ): String = sceneTexts
+            .mapIndexed { index, line ->
+                withEmotionBeatCue(line, emotion, isFinalBeat = index == sceneTexts.lastIndex)
             }
+            .filter { it.isNotBlank() }
+            .joinToString(" ")
 
         /** True when [sceneTexts] is a multi-scene script short enough to record in one take. */
         internal fun continuousTakeFits(sceneTexts: List<String>): Boolean {
@@ -602,12 +622,56 @@ class OfflineSupertonicTtsEngine(private val context: Context) {
             else -> "en"
         }
 
-        internal fun emotionPaceAdjust(emotion: VoiceEmotion): Float = when (emotion) {
-            VoiceEmotion.EXCITED -> 1.06f
-            VoiceEmotion.CINEMATIC -> 0.96f
-            VoiceEmotion.DRAMATIC -> 0.93f
-            VoiceEmotion.INTIMATE -> 0.94f
-            VoiceEmotion.AUTO -> 1.0f
+        internal fun emotionPaceAdjust(emotion: VoiceEmotion): Float = emotionPerformance(emotion).paceAdjust
+
+        /**
+         * How one [VoiceEmotion] is actually performed by the built-in voice. Supertonic 3 has no
+         * emotion input in sherpa-onnx (the `emotion` field there belongs to the VITS/MeloTTS path), so
+         * the emotion is built the way a director builds it: how the beat is punctuated — the model's own
+         * prosody really does follow it — how fast the line goes, and how the take is coloured in the mix.
+         *
+         * Measured on the bundled INT8 pack, same 5-beat Hindi script, same speaker:
+         * - plain `.` → 12.8 s, 132 Hz median pitch
+         * - `...` → 14.4-15.5 s, 119 Hz median: slower, weightier, longer breaths (cinema / drama)
+         * - `,` → 12.5 s of connected low-contrast phrasing, the close-mic soft read (intimate)
+         *
+         * [roomWet] is the loudness-matched dry/wet of a small damped room, applied by
+         * [StudioAudioMixer.applyEmotionColour]; AUTO stays completely untouched.
+         */
+        internal data class EmotionPerformance(
+            val beatCue: String,
+            val paceAdjust: Float,
+            val warmthDb: Float,
+            val presenceDb: Float,
+            val airDb: Float,
+            val roomWet: Float,
+            val roomDecayMs: Int,
+        )
+
+        internal fun emotionPerformance(emotion: VoiceEmotion): EmotionPerformance = when (emotion) {
+            VoiceEmotion.AUTO -> EmotionPerformance(beatCue = "", paceAdjust = 1.00f, warmthDb = 0f, presenceDb = 0f, airDb = 0f, roomWet = 0f, roomDecayMs = 0)
+            VoiceEmotion.CINEMATIC -> EmotionPerformance(beatCue = "...", paceAdjust = 0.96f, warmthDb = 1.6f, presenceDb = 0.4f, airDb = -0.8f, roomWet = 0.10f, roomDecayMs = 900)
+            VoiceEmotion.DRAMATIC -> EmotionPerformance(beatCue = "...", paceAdjust = 0.93f, warmthDb = 2.4f, presenceDb = 0f, airDb = -1.8f, roomWet = 0.14f, roomDecayMs = 1300)
+            VoiceEmotion.EXCITED -> EmotionPerformance(beatCue = "", paceAdjust = 1.06f, warmthDb = -0.6f, presenceDb = 1.6f, airDb = 2.2f, roomWet = 0.04f, roomDecayMs = 500)
+            VoiceEmotion.INTIMATE -> EmotionPerformance(beatCue = ",", paceAdjust = 0.94f, warmthDb = 2.0f, presenceDb = 0.2f, airDb = -1.4f, roomWet = 0.05f, roomDecayMs = 600)
+        }
+
+        /** Keeps a writer's own exclamation or question; every other beat ends on the emotion cue. */
+        internal fun withEmotionBeatCue(line: String, emotion: VoiceEmotion, isFinalBeat: Boolean): String {
+            val trimmed = line.trim()
+            if (trimmed.isEmpty()) return trimmed
+            val cue = emotionPerformance(emotion).beatCue
+            if (isFinalBeat || cue.isEmpty()) return ensureSentenceStop(trimmed)
+            if (trimmed.endsWith("!") || trimmed.endsWith("?")) return trimmed
+            val stem = trimmed.trimEnd('.', '।', '…', ',', ' ')
+            return if (stem.isEmpty()) ensureSentenceStop(trimmed) else stem + cue
+        }
+
+        private fun ensureSentenceStop(line: String): String {
+            val trimmed = line.trim()
+            return if (trimmed.endsWith(".") || trimmed.endsWith("!") || trimmed.endsWith("?") ||
+                trimmed.endsWith("।")
+            ) trimmed else "$trimmed."
         }
 
         /** Builds the sherpa-onnx config for an unpacked pack rooted at [dir]. */

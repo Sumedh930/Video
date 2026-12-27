@@ -1985,6 +1985,124 @@ class AnimationAndTextStyleTest {
     }
 
     @Test
+    fun voiceEmotion_profilesReshapeThePerformanceWhileAutoStaysNeutral() {
+        val emotions = listOf(
+            com.example.data.VoiceEmotion.AUTO,
+            com.example.data.VoiceEmotion.CINEMATIC,
+            com.example.data.VoiceEmotion.DRAMATIC,
+            com.example.data.VoiceEmotion.EXCITED,
+            com.example.data.VoiceEmotion.INTIMATE,
+        )
+        val profiles = emotions.map { com.example.ai.OfflineSupertonicTtsEngine.emotionPerformance(it) }
+        assertEquals("Every emotion must sound like a different performance", emotions.size, profiles.distinct().size)
+
+        // 1. AUTO is a documented no-op: no cue, no pace shift, no colour, no room.
+        val auto = profiles.first()
+        assertEquals("", auto.beatCue)
+        assertEquals(1.0f, auto.paceAdjust, 0.0001f)
+        assertEquals(0f, auto.warmthDb, 0.0001f)
+        assertEquals(0f, auto.presenceDb, 0.0001f)
+        assertEquals(0f, auto.airDb, 0.0001f)
+        assertEquals(0f, auto.roomWet, 0.0001f)
+
+        // 2. Everything stays inside safe, transparent bounds for a phone speaker under BGM.
+        for (profile in profiles) {
+            assertTrue("pace out of bounds: $profile", profile.paceAdjust in 0.90f..1.10f)
+            assertTrue("room out of bounds: $profile", profile.roomWet in 0f..0.20f)
+            assertTrue("decay out of bounds: $profile", profile.roomDecayMs in 0..2_000)
+            assertTrue("EQ out of bounds: $profile", kotlin.math.abs(profile.warmthDb) <= 4f)
+            assertTrue("EQ out of bounds: $profile", kotlin.math.abs(profile.presenceDb) <= 4f)
+            assertTrue("EQ out of bounds: $profile", kotlin.math.abs(profile.airDb) <= 4f)
+        }
+
+        // 3. The grave emotions breathe slower and carry the "..." beat cue; excitement stays dry and quick.
+        assertEquals("...", com.example.ai.OfflineSupertonicTtsEngine.emotionPerformance(com.example.data.VoiceEmotion.CINEMATIC).beatCue)
+        assertEquals("...", com.example.ai.OfflineSupertonicTtsEngine.emotionPerformance(com.example.data.VoiceEmotion.DRAMATIC).beatCue)
+        assertEquals(",", com.example.ai.OfflineSupertonicTtsEngine.emotionPerformance(com.example.data.VoiceEmotion.INTIMATE).beatCue)
+        assertEquals("", com.example.ai.OfflineSupertonicTtsEngine.emotionPerformance(com.example.data.VoiceEmotion.EXCITED).beatCue)
+        assertTrue(
+            "Dramatic must read slower than excited",
+            com.example.ai.OfflineSupertonicTtsEngine.emotionPerformance(com.example.data.VoiceEmotion.DRAMATIC).paceAdjust <
+                com.example.ai.OfflineSupertonicTtsEngine.emotionPerformance(com.example.data.VoiceEmotion.EXCITED).paceAdjust,
+        )
+        assertTrue(
+            "Excited must be the brightest profile",
+            com.example.ai.OfflineSupertonicTtsEngine.emotionPerformance(com.example.data.VoiceEmotion.EXCITED).airDb >
+                com.example.ai.OfflineSupertonicTtsEngine.emotionPerformance(com.example.data.VoiceEmotion.DRAMATIC).airDb,
+        )
+    }
+
+    @Test
+    fun voiceEmotion_beatCuesRePunctuateBeatsWithoutTouchingIntentOrTheFinalBeat() {
+        val cinematic = com.example.data.VoiceEmotion.CINEMATIC
+        val engine = com.example.ai.OfflineSupertonicTtsEngine
+
+        assertEquals("रुक जाओ...", engine.withEmotionBeatCue("रुक जाओ", cinematic, isFinalBeat = false))
+        assertEquals("रुक जाओ...", engine.withEmotionBeatCue("रुक जाओ।", cinematic, isFinalBeat = false))
+        // The writer's own intent survives, and the last beat of the video still lands on a full stop.
+        assertEquals("रुक जाओ!", engine.withEmotionBeatCue("रुक जाओ!", cinematic, isFinalBeat = false))
+        assertEquals("क्या यह सच है?", engine.withEmotionBeatCue("क्या यह सच है?", cinematic, isFinalBeat = false))
+        assertEquals("रुक जाओ.", engine.withEmotionBeatCue("रुक जाओ", cinematic, isFinalBeat = true))
+        assertEquals("रुक जाओ।", engine.withEmotionBeatCue("रुक जाओ।", cinematic, isFinalBeat = true))
+        assertEquals("आराम से.", engine.withEmotionBeatCue("  आराम से  ", cinematic, isFinalBeat = true))
+
+        // Auto never rewrites anything beyond guaranteeing a stop.
+        assertEquals(
+            "धीरे चलो.",
+            engine.withEmotionBeatCue("धीरे चलो", com.example.data.VoiceEmotion.AUTO, isFinalBeat = false),
+        )
+
+        // Full script: cue on every beat except the last, one paragraph.
+        assertEquals(
+            "पहला दृश्य... दूसरा दृश्य... तीसरा दृश्य।",
+            engine.buildContinuousScript(listOf("पहला दृश्य", "दूसरा दृश्य", "तीसरा दृश्य।"), cinematic),
+        )
+    }
+
+    @Test
+    fun emotionColour_keepsLengthAndLevelWhileFillingTheRoomTail() {
+        val rate = StudioAudioMixer.MASTER_SAMPLE_RATE
+        // 0.35 s of 220 Hz voice followed by 0.65 s of true digital silence.
+        val voiced = (rate * 0.35).toInt()
+        val total = rate
+        val pcm = ByteArray(total * 2)
+        val buf = ByteBuffer.wrap(pcm).order(ByteOrder.LITTLE_ENDIAN)
+        for (i in 0 until total) {
+            val v = if (i < voiced) (sin(2.0 * PI * i / (rate / 220.0)) * 0.30).toFloat() else 0f
+            buf.putShort((v * 32767f).toInt().coerceIn(-32768, 32767).toShort())
+        }
+
+        // 1. A neutral profile must be a literal no-op, so AUTO pays nothing and never drifts.
+        val neutral = StudioAudioMixer.applyEmotionColour(pcm, rate, 0f, 0f, 0f, 0f, 0)
+        assertTrue("Neutral emotion colour changed the audio", pcm.contentEquals(neutral))
+
+        // 2. The cinematic profile keeps the byte length, never clips and lifts the silent tail
+        //    (that is the room), while holding the overall level inside a few dB.
+        val coloured = StudioAudioMixer.applyEmotionColour(pcm, rate, warmthDb = 1.6f, presenceDb = 0.4f, airDb = -0.8f, roomWet = 0.10f, roomDecayMs = 900)
+        assertEquals(pcm.size, coloured.size)
+        val cb = ByteBuffer.wrap(coloured).order(ByteOrder.LITTLE_ENDIAN)
+        var dryTail = 0.0
+        var wetTail = 0.0
+        var colouredActive = 0.0
+        var inputActive = 0.0
+        for (i in 0 until total) {
+            val s = cb.getShort(i * 2) / 32768f
+            val input = (buf.getShort(i * 2) / 32768f).toDouble()
+            assertTrue("emotion colour clipped a sample", s.isFinite() && s >= -1f && s <= 1f)
+            if (i >= voiced) {
+                dryTail += input * input
+                wetTail += s.toDouble() * s
+            } else {
+                colouredActive += s.toDouble() * s
+                inputActive += input * input
+            }
+        }
+        assertTrue("Room tail never appeared", wetTail > dryTail * 5.0)
+        val levelRatio = kotlin.math.sqrt(colouredActive / inputActive)
+        assertTrue("Emotion colour moved the level too far: $levelRatio", levelRatio in 0.6..1.7)
+    }
+
+    @Test
     fun bundledVoicePack_isStagedIntoApkAssetsSoAFreshInstallNeedsNoDownload() {
         // The Gradle task owns the asset folder name, the engine owns the path it opens. This test is
         // the seam between them: it reads the merged assets the APK is actually packaged from.
