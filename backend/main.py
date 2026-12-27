@@ -404,6 +404,9 @@ class EditingStyle(BaseModel):
 
 class SceneScript(BaseModel):
     narration: str
+    # For Hinglish reels the on-screen text stays Roman while the voice speaks Devanagari Hindi.
+    # Empty for Hindi/English, where 'narration' is spoken exactly as written.
+    voiceover_narration: str = ""
     visual_keyword: str
     fallback_keyword: str = ""
     visual_prompt: str = ""
@@ -745,6 +748,20 @@ def _call_gemini_sync(
 ) -> StoryScript:
     client = genai.Client(api_key=api_key)
     clamped_scenes = max(3, min(12, target_scenes))
+    is_hinglish = language.strip().title() == "Hinglish"
+    # Hinglish reels: subtitles stay Roman (that is how the audience reads them) but the voice must
+    # speak real Hindi, so every scene carries a parallel Devanagari line used only for TTS.
+    hinglish_voiceover_rule = (
+        "HINGLISH AUDIO RULE: 'narration' is the SUBTITLE text and must stay clean Roman Hinglish "
+        "(never Devanagari). For the SAME scene also fill 'voiceover_narration' with the exact "
+        "word-for-word Devanagari Hindi line the narrator should speak — Roman Hindi words converted "
+        "to natural Devanagari ('Raat me achanak' -> 'रात में अचानक') and everyday English loanwords "
+        "written phonetically in Devanagari ('magic' -> 'मैजिक', 'video' -> 'वीडियो'). Keep proper "
+        "names recognisable ('Doctor Doom' -> 'डॉक्टर डूम'). Never reorder, add or drop words. "
+        "For Hindi or English leave 'voiceover_narration' as an empty string ''."
+        if is_hinglish
+        else "Leave 'voiceover_narration' as an empty string '' for every scene."
+    )
 
     director_blueprint_rules = (
         "PROFESSIONAL VIDEO DIRECTOR BLUEPRINT (MANDATORY): "
@@ -779,6 +796,7 @@ def _call_gemini_sync(
             "2) Provide a concrete, distinct English 'visual_keyword' (2-4 specific words literally naming what is spoken; translate Hindi/Hinglish into exact English nouns). "
             "3) Provide a 1-3 word pure-noun English 'fallback_keyword' (no adjectives). "
             "4) Provide a detailed 18-28 word English 'visual_prompt' literally depicting the spoken words (zero text/watermark). "
+            f"{hinglish_voiceover_rule} "
             f"Target video aspect ratio is {aspect_ratio}. Return strict JSON matching the schema."
         )
         user_contents = (
@@ -808,6 +826,7 @@ def _call_gemini_sync(
             "or landmarks (e.g., 'Iron Man', 'Doctor Doom', 'Doraemon', 'Goku'), ALWAYS keep those exact names verbatim "
             "in 'visual_keyword', 'fallback_keyword', and 'visual_prompt' — NEVER dilute them into generic stock phrases. "
             "In 'narration', output ONLY pure spoken voiceover words (no stage directions, labels, or prompt text). "
+            f"{hinglish_voiceover_rule} "
             "For EVERY scene provide distinct English 'visual_keyword', 'fallback_keyword', 'visual_prompt' (zero text/watermark), "
             "'visual_type', 'camera_motion', 'sfx_keyword', and 'sfx_timing'. "
             f"Target video aspect ratio is {aspect_ratio}. Return strict JSON matching the schema."
@@ -842,9 +861,13 @@ def _call_gemini_sync(
         if sfx_kw and sfx_kw.lower() in ("null", "none", "n/a", ""):
             sfx_kw = None
         if narration:
+            voiceover = " ".join((scene.voiceover_narration or "").strip().split())
+            if not (is_hinglish and _contains_devanagari(voiceover)):
+                voiceover = ""
             cleaned_scenes.append(
                 SceneScript(
                     narration=narration,
+                    voiceover_narration=voiceover,
                     visual_keyword=keyword or fallback_kw or "cinematic night city",
                     fallback_keyword=fallback_kw,
                     visual_prompt=visual_prompt,
@@ -858,6 +881,55 @@ def _call_gemini_sync(
         raise RuntimeError("Gemini produced no valid scenes.")
     style = parsed.editing_style or _default_editing_style_for_genre(parsed.genre)
     return StoryScript(genre=parsed.genre, editing_style=style, scenes=cleaned_scenes)
+
+
+def _contains_devanagari(text: str) -> bool:
+    return any("\u0900" <= ch <= "\u097F" for ch in text)
+
+
+def _call_gemini_transliteration_sync(api_key: str, lines: List[str]) -> List[str]:
+    """Second, cheap Gemini pass that only rewrites Roman Hinglish lines into Devanagari Hindi."""
+    client = genai.Client(api_key=api_key)
+    response = client.models.generate_content(
+        model="gemini-2.5-flash",
+        contents=(
+            "Convert each Romanized Hinglish narration line into natural spoken Devanagari Hindi, "
+            "word-for-word in the same order. Transliterate everyday English loanwords phonetically "
+            "('magic' -> 'मैजिक', 'video' -> 'वीडियो'). Return ONLY pure spoken words.\n\n"
+            + json.dumps({"lines": lines}, ensure_ascii=False)
+        ),
+        config=types.GenerateContentConfig(
+            response_mime_type="application/json",
+            response_schema={"type": "object", "properties": {"hindi": {"type": "array", "items": {"type": "string"}}}, "required": ["hindi"]},
+            temperature=0.1,
+        ),
+    )
+    payload = json.loads((response.text or "").strip() or "{}")
+    raw_lines = payload.get("hindi") or []
+    return [
+        " ".join(str(item).strip().split()) if isinstance(item, str) else ""
+        for item in raw_lines
+    ]
+
+
+async def _ensure_hinglish_voiceovers(script: StoryScript, api_key: str) -> StoryScript:
+    """Every Hinglish scene needs a Devanagari line to speak; fill the gaps with one extra pass."""
+    missing = [
+        i for i, scene in enumerate(script.scenes)
+        if not _contains_devanagari(scene.voiceover_narration)
+    ]
+    if not missing:
+        return script
+    converted = await asyncio.to_thread(_call_gemini_transliteration_sync, api_key, [script.scenes[i].narration for i in missing])
+    if len(converted) != len(missing):
+        logger.warning("Hinglish transliteration returned %d/%d lines; those scenes keep Roman speech", len(converted), len(missing))
+        return script
+    scenes = list(script.scenes)
+    for pos, scene_idx in enumerate(missing):
+        hindi_line = converted[pos].strip()
+        if _contains_devanagari(hindi_line):
+            scenes[scene_idx] = scenes[scene_idx].model_copy(update={"voiceover_narration": hindi_line})
+    return script.model_copy(update={"scenes": scenes})
 
 
 async def generate_story_script(
@@ -880,6 +952,8 @@ async def generate_story_script(
                 _call_gemini_sync, key, mode, text, language, aspect_ratio, target_scenes
             )
             gemini_rotator.mark_healthy(key)
+            if language.strip().title() == "Hinglish":
+                script = await _ensure_hinglish_voiceovers(script, key)
             return script
         except Exception as exc:
             last_error = exc
@@ -1583,6 +1657,7 @@ async def synthesize_scene_audio(
     narration: str,
     voice: str,
     output_mp3: Path,
+    spoken_text: str = "",
     language: str = "English",
     voice_persona: str = "storyteller",
     voice_speed: float = 1.0,
@@ -1600,11 +1675,14 @@ async def synthesize_scene_audio(
     4. Free Azure neural Edge TTS, so a Hindi scene is never left without a voice
     """
     persona_key = (voice_persona or "storyteller").strip().lower()
+    # 'narration' is what the viewer READS (Roman Hinglish subtitles), 'spoken_text' is what the
+    # voice actually SAYS (Devanagari Hindi). Word timings always come from the on-screen text.
+    spoken = (spoken_text or narration).strip()
 
     if http_client is not None:
         if locked_engine in (None, "chatterbox"):
             if await _try_chatterbox_tts(
-                http_client, narration, language, persona_key, voice_speed, output_mp3, genre=genre
+                http_client, spoken, language, persona_key, voice_speed, output_mp3, genre=genre
             ):
                 dur = await _probe_audio_duration(output_mp3)
                 dur = dur if dur > 0.1 else max(2.2, len(narration.split()) * 0.42)
@@ -1614,7 +1692,7 @@ async def synthesize_scene_audio(
 
         if locked_engine in (None, "kokoro"):
             if await _try_kokoro_tts(
-                http_client, narration, language, persona_key, voice_speed, output_mp3, genre=genre
+                http_client, spoken, language, persona_key, voice_speed, output_mp3, genre=genre
             ):
                 dur = await _probe_audio_duration(output_mp3)
                 dur = dur if dur > 0.1 else max(2.2, len(narration.split()) * 0.42)
@@ -1624,7 +1702,7 @@ async def synthesize_scene_audio(
 
         if locked_engine in (None, "gemini_tts"):
             if await _try_gemini_tts(
-                http_client, narration, language, persona_key, voice_speed, output_mp3, genre=genre
+                http_client, spoken, language, persona_key, voice_speed, output_mp3, genre=genre
             ):
                 dur = await _probe_audio_duration(output_mp3)
                 dur = dur if dur > 0.1 else max(2.2, len(narration.split()) * 0.42)
@@ -1633,7 +1711,7 @@ async def synthesize_scene_audio(
                 raise RuntimeError("Locked Gemini 3.1 Flash TTS engine failed mid-video.")
 
         if locked_engine in (None, "edge"):
-            if await _try_edge_tts(narration, language, persona_key, voice_speed, output_mp3):
+            if await _try_edge_tts(spoken, language, persona_key, voice_speed, output_mp3):
                 dur = await _probe_audio_duration(output_mp3)
                 dur = dur if dur > 0.1 else max(2.2, len(narration.split()) * 0.42)
                 return dur, _estimate_word_timings(narration, dur)
@@ -1641,6 +1719,11 @@ async def synthesize_scene_audio(
                 raise RuntimeError("Locked Edge studio TTS engine failed mid-video.")
 
     raise RuntimeError("No studio voice engine produced audio for this scene.")
+
+
+def _spoken_line(scene: SceneScript) -> str:
+    """The Devanagari line to speak for a Hinglish scene, otherwise the narration itself."""
+    return (scene.voiceover_narration or scene.narration).strip()
 
 
 async def synthesize_scenes_with_locked_voice(
@@ -1680,12 +1763,13 @@ async def synthesize_scenes_with_locked_voice(
                 mp3_path = workdir / f"scene_{idx:02d}.mp3"
                 if mp3_path.exists():
                     mp3_path.unlink(missing_ok=True)
-                prev_txt = scenes[idx - 1].narration if idx > 0 else ""
-                next_txt = scenes[idx + 1].narration if idx + 1 < len(scenes) else ""
+                prev_txt = _spoken_line(scenes[idx - 1]) if idx > 0 else ""
+                next_txt = _spoken_line(scenes[idx + 1]) if idx + 1 < len(scenes) else ""
                 dur, words = await synthesize_scene_audio(
                     scene.narration,
                     voice,
                     mp3_path,
+                    spoken_text=_spoken_line(scene),
                     language=language,
                     voice_persona=voice_persona,
                     voice_speed=voice_speed,

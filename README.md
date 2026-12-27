@@ -20,7 +20,9 @@ The app ships **two rendering pipelines** and picks between them automatically:
 
 **Creation**
 - Two modes: *Text to Video* (AI writes the 15–45s script) and *Script to Video* (your exact words, verbatim)
-- Hindi, Hinglish and English voiceovers with 5 voice personas, 5 moods and 3 paces
+- Hindi, Hinglish and English voiceovers with 5 voice personas, 5 moods and 3 paces. Selecting
+  *Hinglish* keeps the on-screen text Roman (`Raat me magic hua`) while the narrator speaks natural
+  Hindi (`रात में मैजिक हुआ`) — subtitles and audio are deliberately in different scripts
 - 5 visual styles — Cinematic, Storybook, Minimal, Vibrant, Noir
 - 6 scene animations (zoom, pan, beat pulse, float, slide, still)
 - 3 lengths: 15s / 30s / 45s, and Standard / HD export quality

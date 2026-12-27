@@ -562,3 +562,132 @@ def test_caption_text_escapes_ass_control_sequences() -> None:
     body = build_ass_with_styles(words, "pop", "bold", "English")
     events = body.split("[Events]")[1]
     assert "open" + chr(123) + "brace" not in events
+
+
+# ---------------------------------------------------------------------------
+# Hinglish: Roman subtitles, spoken Hindi
+# ---------------------------------------------------------------------------
+
+
+def _record_voice_engine(monkeypatch, captured: dict) -> None:
+    """Make the first studio engine succeed and remember exactly what text it was asked to speak."""
+
+    async def _chatterbox(client, narration, language, voice_persona, voice_speed, output_mp3, genre=""):
+        captured["spoken"] = narration
+        captured["language"] = language
+        output_mp3.write_bytes(b"\xff\xfb\x90\x64" * 512)
+        return True
+
+    async def _dur(_path):
+        return 2.0
+
+    monkeypatch.setattr(backend, "_try_chatterbox_tts", _chatterbox)
+    monkeypatch.setattr(backend, "_probe_audio_duration", _dur)
+
+
+def test_hinglish_scene_speaks_devanagari_but_captions_stay_roman(monkeypatch, tmp_path: Path) -> None:
+    captured: dict = {}
+    _record_voice_engine(monkeypatch, captured)
+    scenes = [
+        backend.SceneScript(
+            narration="Raat me achanak magic hua",
+            voiceover_narration="रात में अचानक मैजिक हुआ",
+            visual_keyword="night street",
+        )
+    ]
+
+    audio, durations, offsets, words = asyncio.run(
+        backend.synthesize_scenes_with_locked_voice(
+            scenes=scenes,
+            voice="hi-IN-MadhurNeural",
+            workdir=tmp_path,
+            language="Hinglish",
+            voice_persona="storyteller",
+            voice_speed=1.0,
+            http_client=object(),
+        )
+    )
+
+    assert captured["spoken"] == "रात में अचानक मैजिक हुआ"
+    assert captured["language"] == "Hinglish"
+    # Subtitles are built from the on-screen Roman words, never from the spoken Hindi line.
+    assert [word.text for word in words] == ["Raat", "me", "achanak", "magic", "hua"]
+    assert durations == [2.0] and offsets == [0.0] and len(audio) == 1
+
+
+def test_scene_without_voiceover_still_speaks_its_narration(monkeypatch, tmp_path: Path) -> None:
+    captured: dict = {}
+    _record_voice_engine(monkeypatch, captured)
+    scenes = [backend.SceneScript(narration="Rok de zamana", visual_keyword="city")]
+
+    asyncio.run(
+        backend.synthesize_scenes_with_locked_voice(
+            scenes=scenes,
+            voice="hi-IN-MadhurNeural",
+            workdir=tmp_path,
+            language="Hinglish",
+            voice_persona="storyteller",
+            voice_speed=1.0,
+            http_client=object(),
+        )
+    )
+
+    assert captured["spoken"] == "Rok de zamana"
+
+
+def test_hindi_and_english_never_get_a_second_transliteration_pass(gemini_key, monkeypatch) -> None:
+    calls: list[list[str]] = []
+    script = backend.StoryScript(
+        scenes=[backend.SceneScript(narration="Rok de zamana", visual_keyword="city")]
+    )
+
+    monkeypatch.setattr(backend, "_call_gemini_sync", lambda *_a, **_k: script)
+    monkeypatch.setattr(
+        backend,
+        "_call_gemini_transliteration_sync",
+        lambda api_key, lines: calls.append(list(lines)) or [""] * len(lines),
+    )
+
+    for language in ("Hindi", "English"):
+        generated = asyncio.run(
+            backend.generate_story_script("script_to_video", "Rok de zamana", language, "9:16")
+        )
+        assert generated.scenes[0].voiceover_narration == ""
+    assert calls == []
+
+    asyncio.run(backend.generate_story_script("script_to_video", "Rok de zamana", "Hinglish", "9:16"))
+    assert calls == [["Rok de zamana"]]
+
+
+def test_missing_hinglish_voiceovers_are_filled_by_one_extra_pass(monkeypatch) -> None:
+    def _fake_transliterate(api_key, lines):
+        assert lines == ["Raat me achanak magic hua"]
+        return ["रात में अचानक मैजिक हुआ"]
+
+    monkeypatch.setattr(backend, "_call_gemini_transliteration_sync", _fake_transliterate)
+    script = backend.StoryScript(
+        scenes=[
+            backend.SceneScript(
+                narration="Raat me achanak magic hua",
+                visual_keyword="night street",
+            )
+        ]
+    )
+
+    filled = asyncio.run(backend._ensure_hinglish_voiceovers(script, "key"))
+
+    assert filled.scenes[0].narration == "Raat me achanak magic hua"
+    assert filled.scenes[0].voiceover_narration == "रात में अचानक मैजिक हुआ"
+
+
+def test_failed_transliteration_leaves_the_scene_speakable(monkeypatch) -> None:
+    # A short/partial answer must never drop the scene or blank its subtitle text.
+    monkeypatch.setattr(backend, "_call_gemini_transliteration_sync", lambda api_key, lines: [""])
+    script = backend.StoryScript(
+        scenes=[backend.SceneScript(narration="Rok de zamana", visual_keyword="city")]
+    )
+
+    unchanged = asyncio.run(backend._ensure_hinglish_voiceovers(script, "key"))
+
+    assert unchanged.scenes[0].narration == "Rok de zamana"
+    assert unchanged.scenes[0].voiceover_narration == ""

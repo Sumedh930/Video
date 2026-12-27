@@ -443,8 +443,8 @@ class OfflineSupertonicTtsEngine(private val context: Context) {
         /**
          * Supertonic 3 language code passed through `GenerationConfig.extra["lang"]`. Only the codes
          * the model accepts may be sent — an unknown code makes sherpa-onnx return zero samples.
-         * Hinglish keeps the Hindi code so Roman-script "Hindi + English" lines keep the native
-         * accent instead of being read like English, which is how the script is actually spoken.
+         * Hinglish uses the Hindi code because a Hinglish scene is spoken as Devanagari Hindi
+         * (`EditableScene.resolvedSpokenNarration`); the Roman line only ever appears on screen.
          */
         internal fun resolveLanguageCode(language: String): String = when {
             language.equals("Hindi", ignoreCase = true) -> "hi"
